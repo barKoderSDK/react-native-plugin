@@ -1,58 +1,139 @@
 buildscript {
-  repositories {
-    google()
-    mavenCentral()
-  }
+  // Inside an app the app's Android Gradle Plugin is used; this is only for opening the library on its own
+  if (project == rootProject) {
+    repositories {
+      google()
+      mavenCentral()
+    }
 
-  dependencies {
-    classpath "com.android.tools.build:gradle:7.2.1"
+    dependencies {
+      classpath "com.android.tools.build:gradle:8.7.2"
+    }
   }
-}
-
-def isNewArchitectureEnabled() {
-  return rootProject.hasProperty("newArchEnabled") && rootProject.getProperty("newArchEnabled") == "true"
 }
 
 apply plugin: "com.android.library"
-
-
-def appProject = rootProject.allprojects.find { it.plugins.hasPlugin('com.android.application') }
-
-if (isNewArchitectureEnabled()) {
-  apply plugin: "com.facebook.react"
-}
-
-def getExtOrDefault(name) {
-  return rootProject.ext.has(name) ? rootProject.ext.get(name) : project.properties["BarkoderReactNative_" + name]
-}
 
 def getExtOrIntegerDefault(name) {
   return rootProject.ext.has(name) ? rootProject.ext.get(name) : (project.properties["BarkoderReactNative_" + name]).toInteger()
 }
 
+// The app's react-native/package.json: in the app's node_modules, next to this library, or in a node_modules
+// further up (a monorepo that hoists dependencies to its root)
+def findReactNativePackageJson() {
+  def candidates = [
+    file("${rootProject.projectDir}/../node_modules/react-native/package.json"),
+    file("${projectDir}/../../react-native/package.json")
+  ]
+  for (def dir = rootProject.projectDir.parentFile?.parentFile; dir != null; dir = dir.parentFile) {
+    candidates.add(new File(dir, "node_modules/react-native/package.json"))
+  }
+  return candidates.find { it.exists() }
+}
+
+// Minor version of the app's React Native (0.71 -> 71). A nightly (0.0.0-...) or a 1.x counts as the newest
+def getReactNativeMinorVersion() {
+  def manifest = findReactNativePackageJson()
+
+  if (manifest == null) {
+    // React Native 0.73+ needs Android Gradle Plugin 8, so an app on an older one is on 0.70-0.72, which all build
+    // with the 0.70 settings. With AGP 8 assume 0.73, the oldest version that needs it: its settings (Java 17,
+    // react-android, TurboReactPackage) also build on every newer version
+    return androidComponents.pluginVersion.major >= 8 ? 73 : 70
+  }
+
+  def versionParts = (new groovy.json.JsonSlurper().parse(manifest).version as String).tokenize(".")
+  def major = versionParts[0].toInteger()
+  def minor = versionParts[1].toInteger()
+
+  return (major > 0 || minor == 0) ? Integer.MAX_VALUE : minor
+}
+
+def reactNativeMinorVersion = getReactNativeMinorVersion()
+
+// The New Architecture exactly when the app's React Native uses it: newArchEnabled (gradle.properties or -P), read
+// as RN reads it ("true" exactly on 0.70, in any case from 0.71), react.newArchEnabled, which RN reads from 0.73,
+// and always on RN 0.82+, which only runs the New Architecture (it sets these properties to "true" only where they
+// are already defined, so an app without the line in gradle.properties has neither). A nightly (0.0.0-...) or a 1.x
+// counts as the newest
+def isNewArchitectureEnabled() {
+  def minor = getReactNativeMinorVersion()
+  def flagOn = { name ->
+    if (!project.hasProperty(name)) {
+      return false
+    }
+    def value = project.property(name).toString()
+    return minor >= 71 ? value.equalsIgnoreCase("true") : value == "true"
+  }
+  return flagOn("newArchEnabled") || (minor >= 73 && flagOn("react.newArchEnabled")) || minor >= 82
+}
+
+if (isNewArchitectureEnabled()) {
+  // Generates the TurboModule and Fabric component code from the specs in ../src
+  apply plugin: "com.facebook.react"
+
+  react {
+    jsRootDir = file("../src/")
+    libraryName = "BarkoderReactNativeSpec"
+    codegenJavaPackageName = "com.barkoderreactnative"
+  }
+
+  // The app's CMake build includes the C++ generated here (C++ autolinking), but some React Native versions (e.g.
+  // 0.76) don't run this library's codegen first: right after installing the package, the app's CMake
+  // configuration would fail with "add_subdirectory given source .../codegen/jni/ which is not an existing
+  // directory". Make the app's native build wait for it
+  def codegenTaskPath = "${project.path}:generateCodegenArtifactsFromSchema"
+  rootProject.allprojects { p ->
+    p.plugins.withId("com.android.application") {
+      p.tasks.configureEach { t ->
+        if (t.name.startsWith("configureCMake") || t.name.startsWith("generateJsonModel")) {
+          t.dependsOn(codegenTaskPath)
+        }
+      }
+    }
+  }
+}
+
 android {
-  compileSdkVersion getExtOrIntegerDefault("compileSdkVersion")
+  namespace = "com.barkoderreactnative"
+  compileSdk = getExtOrIntegerDefault("compileSdkVersion")
 
   defaultConfig {
-    minSdkVersion getExtOrIntegerDefault("minSdkVersion")
-    targetSdkVersion getExtOrIntegerDefault("targetSdkVersion")
-    buildConfigField "boolean", "IS_NEW_ARCHITECTURE_ENABLED", isNewArchitectureEnabled().toString()
+    minSdk = getExtOrIntegerDefault("minSdkVersion")
   }
+
   buildTypes {
     release {
-      minifyEnabled false
+      minifyEnabled = false
     }
   }
 
-  lintOptions {
-    disable "GradleCompatible"
+  lint {
+    disable.add("GradleCompatible")
+  }
+
+  sourceSets {
+    main {
+      // The module extends the generated spec only in the New Architecture, where the package base class depends
+      // on the React Native version (BaseReactPackage is 0.74+); the Old Architecture has a plain stand-in
+      java.srcDirs += isNewArchitectureEnabled()
+        ? [reactNativeMinorVersion >= 74 ? "src/newarch074/java" : "src/newarch071/java"]
+        : ["src/oldarch/java"]
+
+      // Android Gradle Plugin 8 takes the namespace above and warns about a package attribute, which the React
+      // Native CLI of RN 0.70.2-0.70.12 still needs in src/main/AndroidManifest.xml
+      if (androidComponents.pluginVersion.major >= 8) {
+        manifest.srcFile "src/main/AndroidManifestNew.xml"
+      }
+    }
   }
 
   compileOptions {
-    sourceCompatibility JavaVersion.VERSION_1_8
-    targetCompatibility JavaVersion.VERSION_1_8
+    // React Native 0.73+ builds with Java 17, older versions still allow JDK 11
+    def javaVersion = reactNativeMinorVersion >= 73 ? JavaVersion.VERSION_17 : JavaVersion.VERSION_1_8
+    sourceCompatibility = javaVersion
+    targetCompatibility = javaVersion
   }
-
 }
 
 repositories {
@@ -60,26 +141,14 @@ repositories {
   google()
 }
 
-rootProject.allprojects {
-  repositories {
-    flatDir {
-        dirs project(':barkoder-react-native').file('barkoder')
-
-    }
-  }
-}
-
 dependencies {
-  implementation "com.facebook.react:react-native:+"
-  implementation files("$projectDir/barkoder/barkoder.aar")
-}
-
-if (isNewArchitectureEnabled()) {
-  react {
-    jsRootDir = file("../src/")
-    libraryName = "BarkoderReactNativeView"
-    codegenJavaPackageName = "com.barkoderreactnative"
+  if (reactNativeMinorVersion >= 71) {
+    // The version comes from the app's React Native Gradle Plugin
+    implementation "com.facebook.react:react-android"
+  } else {
+    implementation "com.facebook.react:react-native:+"
   }
+  implementation files("$projectDir/barkoder/barkoder.aar")
 }
 
 afterEvaluate {

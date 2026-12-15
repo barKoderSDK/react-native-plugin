@@ -1,17 +1,14 @@
 import React from 'react';
-import {
-  requireNativeComponent,
-  UIManager,
-  Platform,
-  ViewStyle,
-  findNodeHandle,
-  NativeModules,
-  NativeEventEmitter
-} from 'react-native';
+import { Platform, ViewStyle, findNodeHandle } from 'react-native';
+
+import NativeBarkoder from './NativeBarkoderReactNativeModule';
+import type { Spec as NativeBarkoderSpec } from './NativeBarkoderReactNativeModule';
+import BarkoderReactNativeView from './BarkoderReactNativeViewNativeComponent';
 
 interface BarkoderViewCreated {
   (barkoder: Barkoder): void;
 }
+
 interface DataReturned {
   (event: any): void;
 }
@@ -25,6 +22,7 @@ type BarkoderReactNativeProps = {
   style: ViewStyle;
   onBarkoderViewCreated: BarkoderViewCreated;
   ref?: React.RefObject<BarkoderView>; //users shouldn't set this
+  /** @deprecated Not used any more; kept so existing code still compiles */
   onDataReturned?: DataReturned; //users shouldn't set this
   onBarkoderConfigCreated?: BarkoderConfigCreated; //users shouldn't set this
   onCloseButtonTapped?: () => void;
@@ -36,73 +34,145 @@ const LINKING_ERROR =
   '- You rebuilt the app after installing the package\n' +
   '- You are not using Expo Go\n';
 
-const OS_NOT_SUPPORTED = 'OS is not supported!';
+// Error code of a call that could not run (a missing argument, or an exception in the native code)
+const CALL_FAILED_CODE = '16';
 
-const BARKODER_RESULT_EVENT_NAME = 'BarkoderResultEvent';
-const BARKODER_CONFIG_EVENT_NAME = 'BarkoderConfigEvent';
-const BARKODER_CLOSE_BUTTON_TAPPED_EVENT_NAME = 'BarkoderCloseButtonTappedEvent';
+// Arguments get the same conversions on both platforms, so a value of the wrong type reaches the native code as
+// the type it expects (a wrong type would crash the old architecture on Android). Values that clearly mean
+// something are converted the way the iOS bridge converted them: "1.5" -> 1.5, "true"/1 -> true, 5 -> "5".
+// Anything else (a missing number or boolean, "abc", an object) cancels the call: methods without an answer drop
+// it with a warning, methods with a promise reject it with code 16
 
-const ComponentName = 'BarkoderReactNativeView';
+function describe(value: unknown): string {
+  return typeof value === 'string' ? `"${value}"` : String(value);
+}
 
-const BarkoderReactNativeView =
-  UIManager.getViewManagerConfig(ComponentName) != null
-    ? requireNativeComponent<BarkoderReactNativeProps>(ComponentName)
-    : () => {
-      throw new Error(LINKING_ERROR);
-    };
+function num(value: number): number {
+  const input: unknown = value;
+
+  if (typeof input === 'number') {
+    return input;
+  }
+
+  if (typeof input === 'boolean') {
+    return input ? 1 : 0;
+  }
+
+  if (typeof input === 'string' && input.trim() !== '' && isFinite(Number(input))) {
+    return Number(input);
+  }
+
+  throw new Error(`Expected a number, got ${describe(input)}`);
+}
+
+function bool(value: boolean): boolean {
+  const input: unknown = value;
+
+  if (typeof input === 'boolean') {
+    return input;
+  }
+
+  if (typeof input === 'number') {
+    return input !== 0;
+  }
+
+  if (typeof input === 'string') {
+    // NSString boolValue: skips leading spaces, a sign and zeros; true when the next character is Y, T or 1-9
+    return /^\s*[+-]?0*[YyTt1-9]/.test(input);
+  }
+
+  throw new Error(`Expected a boolean, got ${describe(input)}`);
+}
+
+// Strings pass through, null and undefined included (the native side treats them as no value)
+function str(value: String | string): string {
+  const input: unknown = value;
+
+  if (input === null || input === undefined || typeof input === 'string') {
+    return input as string;
+  }
+
+  if (typeof input === 'number' || typeof input === 'boolean' || input instanceof String) {
+    return String(input);
+  }
+
+  throw new Error(`Expected a string, got ${describe(input)}`);
+}
+
+function numbers(values: number[]): number[] {
+  if (!Array.isArray(values)) {
+    throw new Error(`Expected an array of numbers, got ${describe(values)}`);
+  }
+
+  return values.map(num);
+}
+
+function barkoderError(code: string | undefined, message: string | undefined): Barkoder.BarkoderError {
+  return new Barkoder.BarkoderError(JSON.stringify({ code, message }));
+}
+
+// The error a promise rejects with: a Barkoder.BarkoderError (an Error with code and message) on both platforms.
+// On iOS it also keeps what the iOS bridge put on its errors before (domain, userInfo, nativeStackIOS, stack)
+function toBarkoderError(error: any): Barkoder.BarkoderError {
+  if (error instanceof Barkoder.BarkoderError) {
+    return error;
+  }
+
+  const barkoderErr: any = barkoderError(error?.code, error?.message);
+
+  if (Platform.OS === 'ios' && error !== null && typeof error === 'object') {
+    for (const key of Object.keys(error)) {
+      if (!(key in barkoderErr)) {
+        barkoderErr[key] = error[key];
+      }
+    }
+
+    if (typeof error.stack === 'string') {
+      barkoderErr.stack = error.stack;
+    }
+  }
+
+  return barkoderErr;
+}
+
 
 /**
  * Initializes a new instance of the BarkoderView class.
  */
 export class BarkoderView extends React.Component<BarkoderReactNativeProps> {
-  private _myRef = React.createRef<BarkoderView>();
+  private _myRef = React.createRef<any>();
   private _barkoder = new Barkoder(this._myRef);
-  private _eventEmitter = new NativeEventEmitter(NativeModules.BarkoderEmitter);
 
-  constructor(props: BarkoderReactNativeProps) {
-    super(props);
-
-    if (Platform.OS === 'ios')
-      this.startConfigurationEmitter();
-    else {
-      this._onDataReturned = this._onDataReturned.bind(this);
-      this._onBarkoderConfigCreated = this._onBarkoderConfigCreated.bind(this);
-    }
-  }
-
-  componentWillUnmount(): void {
-    this._eventEmitter.removeAllListeners(BARKODER_CLOSE_BUTTON_TAPPED_EVENT_NAME);
-  }
-  
-  private startConfigurationEmitter() {
-    this._eventEmitter.addListener(BARKODER_CONFIG_EVENT_NAME, () => {
-      this._eventEmitter.removeAllListeners(BARKODER_CONFIG_EVENT_NAME);
-
-      this.props.onBarkoderViewCreated(this._barkoder);
-    });
-  }
-
-  private _onDataReturned(event: any) {
-    this._barkoder.onDataReturned(event);
-  }
-
-  private _onBarkoderConfigCreated(_event: any) {
+  private _onBarkoderConfigCreated = () => {
     this.props.onBarkoderViewCreated(this._barkoder);
-  }
+  };
+
+  private _onBarkoderResult = (event: { nativeEvent: { data: string } }) => {
+    this._barkoder._emitResultFromNative(event.nativeEvent.data);
+  };
 
   private _onCloseButtonTapped = () => {
     this._barkoder._emitCloseFromNative();
   };
 
-  render() {
+  // Kept so subclasses that call super.componentWillUnmount() keep working
+  componentWillUnmount(): void {}
+
+  render(): React.ReactElement {
+    // Fail early with a clear message when the native package isn't linked, as before
+    if (NativeBarkoder == null) {
+      throw new Error(LINKING_ERROR);
+    }
+
     return (
       <BarkoderReactNativeView
         ref={this._myRef}
         licenseKey={this.props.licenseKey}
+        // The New Architecture on iOS gets "" for a missing licenseKey; this tells it the key wasn't given
+        hasLicenseKey={this.props.licenseKey != null}
         style={this.props.style}
-        onBarkoderViewCreated={this.props.onBarkoderViewCreated}
-        onDataReturned={this._onDataReturned}
         onBarkoderConfigCreated={this._onBarkoderConfigCreated}
+        onBarkoderResult={this._onBarkoderResult}
         onCloseButtonTapped={this._onCloseButtonTapped}
       />
     );
@@ -111,77 +181,76 @@ export class BarkoderView extends React.Component<BarkoderReactNativeProps> {
 
 interface ResultCallback { (result: Barkoder.BarkoderResult): void }
 
-type BarkoderDataReturnedNativeEvent = {
-  promiseRequestId: number;
-  payload: any;
-  error: string | undefined;
-};
-
 export class Barkoder {
-  private _barkoderViewRef: React.RefObject<BarkoderView>;
-  private _promisesMap: Map<
-    number,
-    [(value: any) => void, (error: Barkoder.BarkoderError | null) => void]
-  >;
-  private _promiseRequestId: number;
+  private _barkoderViewRef: React.RefObject<any>;
   private _resultCallback: ResultCallback | undefined | null;
-  private _eventEmitter: NativeEventEmitter;
 
   private _closeCallback?: () => void;
 
-  constructor(barkoderViewRef: React.RefObject<BarkoderView>) {
+  constructor(barkoderViewRef: React.RefObject<any>) {
     this._barkoderViewRef = barkoderViewRef;
-    this._promisesMap = new Map();
-    this._promiseRequestId = 0;
-    this._eventEmitter = new NativeEventEmitter(NativeModules.BarkoderEmitter);
   }
 
-  private _dispatchCommand(commandID: string, commandArgs?: Array<any>) {
-    UIManager.dispatchViewManagerCommand(
-      findNodeHandle(this._barkoderViewRef.current),
-      commandID,
-      commandArgs
-    );
+  // The native module behind every method (a TurboModule in the New Architecture)
+  private _native(): NativeBarkoderSpec {
+    if (NativeBarkoder == null) {
+      throw new Error(LINKING_ERROR);
+    }
+
+    return NativeBarkoder;
   }
 
-  // Used only for Android
-  onDataReturned(event: any) {
-    let nativeEvent: BarkoderDataReturnedNativeEvent = event.nativeEvent;
+  /** @deprecated Not used any more (results and answers arrive by themselves); kept so existing code still compiles */
+  onDataReturned(_event: any) {}
 
-    // 0 will be special case for scanning results
-    if (nativeEvent.promiseRequestId == 0) {
-      if (this._resultCallback) {
-        // Parse the payload as JSON before passing to BarkoderResult
-        const parsedPayload = typeof nativeEvent.payload === 'string'
-          ? JSON.parse(nativeEvent.payload)
-          : nativeEvent.payload;
+  // Native tag of the BarkoderView the methods act on (none before it mounts or after it unmounts)
+  private _findViewTag(): number | null {
+    return findNodeHandle(this._barkoderViewRef.current);
+  }
 
-        this._resultCallback(new Barkoder.BarkoderResult(parsedPayload));
-      }
-    } else if (this._promisesMap.has(nativeEvent.promiseRequestId)) {
-      let [resolve, reject] = this._promisesMap.get(nativeEvent.promiseRequestId)!;
-      this._promisesMap.delete(nativeEvent.promiseRequestId);
+  // Calls a native method that answers with a promise. Without a mounted view it fails with
+  // "BarkoderView is destroyed." (code 1); a call that can't run fails with code 16; native errors arrive as
+  // Barkoder.BarkoderError
+  private _call<T>(nativeCall: (viewTag: number) => Promise<T>): Promise<T> {
+    const viewTag = this._findViewTag();
 
-      if (nativeEvent.error) {
-        reject(new Barkoder.BarkoderError(nativeEvent.error));
-      } else {
-        resolve(nativeEvent.payload);
-      }
+    if (viewTag == null) {
+      return Promise.reject(barkoderError('1', 'BarkoderView is destroyed.'));
+    }
+
+    let promise: Promise<T>;
+    try {
+      promise = nativeCall(viewTag);
+    } catch (error: any) {
+      return Promise.reject(barkoderError(CALL_FAILED_CODE, `Barkoder call failed. ${error?.message ?? error}`));
+    }
+
+    return promise.catch((error: any) => {
+      throw toBarkoderError(error);
+    });
+  }
+
+  // Calls a native method without an answer. Does nothing when the view isn't mounted; a call that can't run is
+  // dropped with a warning instead of crashing the app, as before
+  private _run(nativeCall: (viewTag: number) => void) {
+    const viewTag = this._findViewTag();
+
+    if (viewTag == null) {
+      return;
+    }
+
+    try {
+      nativeCall(viewTag);
+    } catch (error: any) {
+      console.warn(`barkoder-react-native: Barkoder call failed. ${error?.message ?? error}`);
     }
   }
 
-  // Used only for iOS
-  private startScanningEventEmmitter() {
-    this._eventEmitter.removeAllListeners(BARKODER_RESULT_EVENT_NAME);
-    this._eventEmitter.addListener(BARKODER_RESULT_EVENT_NAME, (event: { data: string }) => {
-      const { data } = event;
-      const result = new Barkoder.BarkoderResult(JSON.parse(data));
-
-      if (this._resultCallback) {
-        this._resultCallback(result);
-      }
-    });
-  }
+  _emitResultFromNative = (data: string) => {
+    if (this._resultCallback) {
+      this._resultCallback(new Barkoder.BarkoderResult(JSON.parse(data)));
+    }
+  };
 
   /**
    * Registers a callback to handle the Close Button tap event during scanning.
@@ -190,40 +259,19 @@ export class Barkoder {
    * @param callback - Function to execute when the event fires.
    */
   onCloseButtonTapped(callback: () => void) {
-    if (this.isIos()) {
-      this._eventEmitter.removeAllListeners(BARKODER_CLOSE_BUTTON_TAPPED_EVENT_NAME);
-      this._eventEmitter.addListener(BARKODER_CLOSE_BUTTON_TAPPED_EVENT_NAME, callback);
-    } else {
-      this._closeCallback = callback;
-    }
+    this._closeCallback = callback;
   }
-    _emitCloseFromNative = () => {
-      this._closeCallback?.();
-    };
+
+  _emitCloseFromNative = () => {
+    this._closeCallback?.();
+  };
 
   /**
    * Retrieves the maximum available zoom factor for the device's camera.
    * @returns A promise that resolves with the maximum zoom factor.
    */
   getMaxZoomFactor(): Promise<number> {
-    if (this.isAndroid()) {
-      let promisesMap = this._promisesMap;
-      let promiseRequestId = ++this._promiseRequestId;
-
-      let promise = new Promise<number>((resolve, reject) => {
-        promisesMap.set(promiseRequestId, [resolve, reject]);
-      });
-
-      this._dispatchCommand('getMaxZoomFactor', [promiseRequestId]);
-
-      return promise;
-    } else if (this.isIos()) {
-      return NativeModules.BarkoderReactNativeViewManager.getMaxZoomFactor(
-        findNodeHandle(this._barkoderViewRef.current)
-      );
-    } else {
-      throw new Error(OS_NOT_SUPPORTED);
-    }
+    return this._call((viewTag) => this._native().getMaxZoomFactor(viewTag));
   }
 
   /**
@@ -231,24 +279,7 @@ export class Barkoder {
    * @returns A promise that resolves with the current zoom factor.
    */
     getCurrentZoomFactor(): Promise<number> {
-      if (this.isAndroid()) {
-        let promisesMap = this._promisesMap;
-        let promiseRequestId = ++this._promiseRequestId;
-  
-        let promise = new Promise<number>((resolve, reject) => {
-          promisesMap.set(promiseRequestId, [resolve, reject]);
-        });
-  
-        this._dispatchCommand('getCurrentZoomFactor', [promiseRequestId]);
-  
-        return promise;
-      } else if (this.isIos()) {
-        return NativeModules.BarkoderReactNativeViewManager.getCurrentZoomFactor(
-          findNodeHandle(this._barkoderViewRef.current)
-        );
-      } else {
-        throw new Error(OS_NOT_SUPPORTED);
-      }
+      return this._call((viewTag) => this._native().getCurrentZoomFactor(viewTag));
     }
 
   /**
@@ -256,7 +287,7 @@ export class Barkoder {
    * @param zoomFactor - The zoom factor to set.
    */
   setZoomFactor(zoomFactor: number) {
-    this._dispatchCommand('setZoomFactor', [zoomFactor]);
+    this._run((viewTag) => this._native().setZoomFactor(viewTag, num(zoomFactor)));
   }
 
   /**
@@ -264,24 +295,7 @@ export class Barkoder {
   * @returns A promise that resolves with a boolean indicating whether flash is available.
   */
   isFlashAvailable(): Promise<boolean> {
-    if (this.isAndroid()) {
-      let promisesMap = this._promisesMap;
-      let promiseRequestId = ++this._promiseRequestId;
-
-      let promise = new Promise<boolean>((resolve, reject) => {
-        promisesMap.set(promiseRequestId, [resolve, reject]);
-      });
-
-      this._dispatchCommand('isFlashAvailable', [promiseRequestId]);
-
-      return promise;
-    } else if (this.isIos()) {
-      return NativeModules.BarkoderReactNativeViewManager.isFlashAvailable(
-        findNodeHandle(this._barkoderViewRef.current)
-      );
-    } else {
-      throw new Error(OS_NOT_SUPPORTED);
-    }
+    return this._call((viewTag) => this._native().isFlashAvailable(viewTag));
   }
 
   /**
@@ -289,14 +303,14 @@ export class Barkoder {
    * @param enabled - A boolean indicating whether flash should be enabled.
    */
   setFlashEnabled(enabled: boolean) {
-    this._dispatchCommand('setFlashEnabled', [enabled]);
+    this._run((viewTag) => this._native().setFlashEnabled(viewTag, bool(enabled)));
   }
 
   /**
    * Starts the camera for barcode scanning.
    */
   startCamera() {
-    this._dispatchCommand('startCamera', []);
+    this._run((viewTag) => this._native().startCamera(viewTag));
   }
 
   /**
@@ -304,9 +318,8 @@ export class Barkoder {
    */
   stopScanning() {
     this._resultCallback = null;
-    this._eventEmitter.removeAllListeners(BARKODER_RESULT_EVENT_NAME);
 
-    this._dispatchCommand('stopScanning', []);
+    this._run((viewTag) => this._native().stopScanning(viewTag));
   }
 
   /**
@@ -314,22 +327,10 @@ export class Barkoder {
    * @param resultsCallback - The callback function to handle barcode scanning events.
    */
   startScanning(resultsCallback: ResultCallback) {
-    if (this.isAndroid()) {
-      this._resultCallback = resultsCallback;
+    // Results arrive through the view's onBarkoderResult event
+    this._resultCallback = resultsCallback;
 
-      // 0 will be special case for scanning results
-      this._dispatchCommand('startScanning', [0]);
-    } else if (this.isIos()) {
-      this._resultCallback = resultsCallback;
-
-      this.startScanningEventEmmitter();
-
-      NativeModules.BarkoderReactNativeViewManager.startScanning(
-        findNodeHandle(this._barkoderViewRef.current)
-      );
-    } else {
-      throw new Error(OS_NOT_SUPPORTED);
-    }
+    this._run((viewTag) => this._native().startScanning(viewTag));
   }
 
   /**
@@ -338,9 +339,7 @@ export class Barkoder {
   pauseScanning() {
     this._resultCallback = null;
 
-    this._eventEmitter.removeAllListeners(BARKODER_RESULT_EVENT_NAME);
-
-    this._dispatchCommand('pauseScanning', []);
+    this._run((viewTag) => this._native().pauseScanning(viewTag));
   }
 
   /**
@@ -348,7 +347,7 @@ export class Barkoder {
    * Use only when AR mode is enabled to temporarily freeze the view while keeping overlays visible.
    */
     freezeScanning() {
-      this._dispatchCommand('freezeScanning', []);
+      this._run((viewTag) => this._native().freezeScanning(viewTag));
     }
   
   /**
@@ -356,14 +355,14 @@ export class Barkoder {
     * Use only when AR mode is enabled to restore the live AR view and continue scanning.
    */
     unfreezeScanning() {
-      this._dispatchCommand('unfreezeScanning', []);
+      this._run((viewTag) => this._native().unfreezeScanning(viewTag));
     }
 
   /**
     * Captures the latest camera frame
    */
     captureImage() {
-      this._dispatchCommand('captureImage', []);
+      this._run((viewTag) => this._native().captureImage(viewTag));
     }
 
   /**
@@ -372,22 +371,26 @@ export class Barkoder {
  * @param resultsCallback - The callback function to handle barcode scanning events.
  */
   scanImage(base64: String, resultsCallback: ResultCallback) {
-    if (this.isAndroid()) {
-      this._resultCallback = resultsCallback;
+    // Each image scan answers through its own promise, so it never takes over the result callback of a camera
+    // scan started with startScanning. An image that can't be scanned calls no callback, as before
+    this._call((viewTag) => this._native().scanImage(viewTag, str(base64))).then(
+      (payload) => {
+        // Without a callback (plain JavaScript) the result is dropped, as before
+        if (typeof resultsCallback !== 'function') {
+          return;
+        }
 
-      // 0 will be special case for scanning results
-      this._dispatchCommand('scanImage', [0, base64]);
-    } else if (this.isIos()) {
-      this._resultCallback = resultsCallback;
-
-      this.startScanningEventEmmitter();
-
-      NativeModules.BarkoderReactNativeViewManager.scanImage(
-        findNodeHandle(this._barkoderViewRef.current), base64
-      );
-    } else {
-      throw new Error(OS_NOT_SUPPORTED);
-    }
+        try {
+          resultsCallback(new Barkoder.BarkoderResult(JSON.parse(payload)));
+        } catch (error) {
+          // An error in the callback is reported like one in any other event callback, not swallowed by the promise
+          setTimeout(() => {
+            throw error;
+          }, 0);
+        }
+      },
+      () => {}
+    );
   }
 
   /**
@@ -395,31 +398,14 @@ export class Barkoder {
    * @returns A promise that resolves with the Barkoder resolution.
    */
   getBarkoderResolution(): Promise<Barkoder.BarkoderResolution> {
-    if (this.isAndroid()) {
-      let promisesMap = this._promisesMap;
-      let promiseRequestId = ++this._promiseRequestId;
-
-      let promise = new Promise<Barkoder.BarkoderResolution>((resolve, reject) => {
-        promisesMap.set(promiseRequestId, [resolve, reject]);
-      });
-
-      this._dispatchCommand('getBarkoderResolution', [promiseRequestId]);
-
-      return promise;
-    } else if (this.isIos()) {
-      return NativeModules.BarkoderReactNativeViewManager.getBarkoderResolution(
-        findNodeHandle(this._barkoderViewRef.current)
-      );
-    } else {
-      throw new Error(OS_NOT_SUPPORTED);
-    }
+    return this._call((viewTag) => this._native().getBarkoderResolution(viewTag));
   }
 
   /**
    * Sets the resolution for barcode scanning.
    */
   setBarkoderResolution(barkoderResolution: Barkoder.BarkoderResolution) {
-    this._dispatchCommand('setBarkoderResolution', [barkoderResolution]);
+    this._run((viewTag) => this._native().setBarkoderResolution(viewTag, num(barkoderResolution)));
   }
 
   /**
@@ -427,7 +413,7 @@ export class Barkoder {
    * @param roiCenterMark - The ROI center mark style to set.
    */
   setRoiCenterMark(roiCenterMark: Barkoder.BarkoderRoiCenterMark) {
-    this._dispatchCommand('setRoiCenterMark', [roiCenterMark]);
+    this._run((viewTag) => this._native().setRoiCenterMark(viewTag, num(roiCenterMark)));
   }
 
   /**
@@ -435,38 +421,21 @@ export class Barkoder {
    * @returns A promise that resolves with the ROI center mark style.
    */
   getRoiCenterMark(): Promise<Barkoder.BarkoderRoiCenterMark> {
-    if (this.isAndroid()) {
-      let promisesMap = this._promisesMap;
-      let promiseRequestId = ++this._promiseRequestId;
-
-      let promise = new Promise<Barkoder.BarkoderRoiCenterMark>((resolve, reject) => {
-        promisesMap.set(promiseRequestId, [resolve, reject]);
-      });
-
-      this._dispatchCommand('getRoiCenterMark', [promiseRequestId]);
-
-      return promise;
-    } else if (this.isIos()) {
-      return NativeModules.BarkoderReactNativeViewManager.getRoiCenterMark(
-        findNodeHandle(this._barkoderViewRef.current)
-      );
-    } else {
-      throw new Error(OS_NOT_SUPPORTED);
-    }
+    return this._call((viewTag) => this._native().getRoiCenterMark(viewTag));
   }
 
   /**
    * Sets the decoding speed for barcode scanning.
    */
   setDecodingSpeed(decodingSpeed: Barkoder.DecodingSpeed) {
-    this._dispatchCommand('setDecodingSpeed', [decodingSpeed]);
+    this._run((viewTag) => this._native().setDecodingSpeed(viewTag, num(decodingSpeed)));
   }
 
   /**
    * Sets the formatting type for barcode scanning.
    */
   setFormattingType(formatting: Barkoder.FormattingType) {
-    this._dispatchCommand('setFormattingType', [formatting]);
+    this._run((viewTag) => this._native().setFormattingType(viewTag, num(formatting)));
   }
 
   /**
@@ -474,7 +443,7 @@ export class Barkoder {
    * @param encodingCharacterSet - The encoding character set to be set.
    */
   setEncodingCharacterSet(encodingCharacterSet: String) {
-    this._dispatchCommand('setEncodingCharacterSet', [encodingCharacterSet]);
+    this._run((viewTag) => this._native().setEncodingCharacterSet(viewTag, str(encodingCharacterSet)));
   }
 
   /**
@@ -483,7 +452,7 @@ export class Barkoder {
    * @param matchFilter - The match filter string to set.
    */
   setMatchFilter(matchFilter: string) {
-    this._dispatchCommand('setMatchFilter', [matchFilter]);
+    this._run((viewTag) => this._native().setMatchFilter(viewTag, str(matchFilter)));
   }
 
   /**
@@ -493,7 +462,7 @@ export class Barkoder {
    * @param enabled - A boolean indicating whether to return only matched results.
    */
   setReturnOnlyMatchedResults(enabled: boolean) {
-    this._dispatchCommand('setReturnOnlyMatchedResults', [enabled]);
+    this._run((viewTag) => this._native().setReturnOnlyMatchedResults(viewTag, bool(enabled)));
   }
 
   /**
@@ -501,24 +470,7 @@ export class Barkoder {
    * @returns A promise that resolves with the location line color in hexadecimal format.
    */
   getLocationLineColorHex(): Promise<string> {
-    if (this.isAndroid()) {
-      let promisesMap = this._promisesMap;
-      let promiseRequestId = ++this._promiseRequestId;
-
-      let promise = new Promise<string>((resolve, reject) => {
-        promisesMap.set(promiseRequestId, [resolve, reject]);
-      });
-
-      this._dispatchCommand('getLocationLineColorHex', [promiseRequestId]);
-
-      return promise;
-    } else if (this.isIos()) {
-      return NativeModules.BarkoderReactNativeViewManager.getLocationLineColorHex(
-        findNodeHandle(this._barkoderViewRef.current)
-      );
-    } else {
-      throw new Error(OS_NOT_SUPPORTED);
-    }
+    return this._call((viewTag) => this._native().getLocationLineColorHex(viewTag));
   }
 
   /**
@@ -527,25 +479,7 @@ export class Barkoder {
    * @returns A promise that resolves with a boolean indicating whether the color was successfully set.
    */
   setLocationLineColor(hexColor: String): Promise<boolean> {
-    if (this.isAndroid()) {
-      let promisesMap = this._promisesMap;
-      let promiseRequestId = ++this._promiseRequestId;
-
-      let promise = new Promise<boolean>((resolve, reject) => {
-        promisesMap.set(promiseRequestId, [resolve, reject]);
-      });
-
-      this._dispatchCommand('setLocationLineColor', [promiseRequestId, hexColor]);
-
-      return promise;
-    } else if (this.isIos()) {
-      return NativeModules.BarkoderReactNativeViewManager.setLocationLineColor(
-        findNodeHandle(this._barkoderViewRef.current),
-        hexColor
-      );
-    } else {
-      throw new Error(OS_NOT_SUPPORTED);
-    }
+    return this._call((viewTag) => this._native().setLocationLineColor(viewTag, str(hexColor)));
   }
 
   /**
@@ -553,24 +487,7 @@ export class Barkoder {
    * @returns A promise that resolves with the location line width.
    */
   getLocationLineWidth(): Promise<number> {
-    if (this.isAndroid()) {
-      let promisesMap = this._promisesMap;
-      let promiseRequestId = ++this._promiseRequestId;
-
-      let promise = new Promise<number>((resolve, reject) => {
-        promisesMap.set(promiseRequestId, [resolve, reject]);
-      });
-
-      this._dispatchCommand('getLocationLineWidth', [promiseRequestId]);
-
-      return promise;
-    } else if (this.isIos()) {
-      return NativeModules.BarkoderReactNativeViewManager.getLocationLineWidth(
-        findNodeHandle(this._barkoderViewRef.current)
-      );
-    } else {
-      throw new Error(OS_NOT_SUPPORTED);
-    }
+    return this._call((viewTag) => this._native().getLocationLineWidth(viewTag));
   }
 
   /**
@@ -578,7 +495,7 @@ export class Barkoder {
    * @param lineWidth - The width of the location line to set.
    */
   setLocationLineWidth(lineWidth: number) {
-    this._dispatchCommand('setLocationLineWidth', [lineWidth]);
+    this._run((viewTag) => this._native().setLocationLineWidth(viewTag, num(lineWidth)));
   }
 
   /**
@@ -586,24 +503,7 @@ export class Barkoder {
    * @returns A promise that resolves with the ROI line color in hexadecimal format.
    */
   getRoiLineColorHex(): Promise<string> {
-    if (this.isAndroid()) {
-      let promisesMap = this._promisesMap;
-      let promiseRequestId = ++this._promiseRequestId;
-
-      let promise = new Promise<string>((resolve, reject) => {
-        promisesMap.set(promiseRequestId, [resolve, reject]);
-      });
-
-      this._dispatchCommand('getRoiLineColorHex', [promiseRequestId]);
-
-      return promise;
-    } else if (this.isIos()) {
-      return NativeModules.BarkoderReactNativeViewManager.getRoiLineColorHex(
-        findNodeHandle(this._barkoderViewRef.current)
-      );
-    } else {
-      throw new Error(OS_NOT_SUPPORTED);
-    }
+    return this._call((viewTag) => this._native().getRoiLineColorHex(viewTag));
   }
 
   /**
@@ -612,25 +512,7 @@ export class Barkoder {
    * @returns A promise that resolves with a boolean indicating whether the color was successfully set.
    */
   setRoiLineColor(hexColor: String): Promise<boolean> {
-    if (this.isAndroid()) {
-      let promisesMap = this._promisesMap;
-      let promiseRequestId = ++this._promiseRequestId;
-
-      let promise = new Promise<boolean>((resolve, reject) => {
-        promisesMap.set(promiseRequestId, [resolve, reject]);
-      });
-
-      this._dispatchCommand('setRoiLineColor', [promiseRequestId, hexColor]);
-
-      return promise;
-    } else if (this.isIos()) {
-      return NativeModules.BarkoderReactNativeViewManager.setRoiLineColor(
-        findNodeHandle(this._barkoderViewRef.current),
-        hexColor
-      );
-    } else {
-      throw new Error(OS_NOT_SUPPORTED);
-    }
+    return this._call((viewTag) => this._native().setRoiLineColor(viewTag, str(hexColor)));
   }
 
   /**
@@ -638,24 +520,7 @@ export class Barkoder {
    * @returns A promise that resolves with the ROI line width.
    */
   getRoiLineWidth(): Promise<number> {
-    if (this.isAndroid()) {
-      let promisesMap = this._promisesMap;
-      let promiseRequestId = ++this._promiseRequestId;
-
-      let promise = new Promise<number>((resolve, reject) => {
-        promisesMap.set(promiseRequestId, [resolve, reject]);
-      });
-
-      this._dispatchCommand('getRoiLineWidth', [promiseRequestId]);
-
-      return promise;
-    } else if (this.isIos()) {
-      return NativeModules.BarkoderReactNativeViewManager.getRoiLineWidth(
-        findNodeHandle(this._barkoderViewRef.current)
-      );
-    } else {
-      throw new Error(OS_NOT_SUPPORTED);
-    }
+    return this._call((viewTag) => this._native().getRoiLineWidth(viewTag));
   }
 
   /**
@@ -663,7 +528,7 @@ export class Barkoder {
    * @param lineWidth - The width of the ROI line to set.
    */
   setRoiLineWidth(lineWidth: number) {
-    this._dispatchCommand('setRoiLineWidth', [lineWidth]);
+    this._run((viewTag) => this._native().setRoiLineWidth(viewTag, num(lineWidth)));
   }
 
   /**
@@ -671,26 +536,7 @@ export class Barkoder {
    * @returns A promise that resolves with the ROI overlay background color in hexadecimal format.
    */
   getRoiOverlayBackgroundColorHex(): Promise<string> {
-    if (this.isAndroid()) {
-      let promisesMap = this._promisesMap;
-      let promiseRequestId = ++this._promiseRequestId;
-
-      let promise = new Promise<string>((resolve, reject) => {
-        promisesMap.set(promiseRequestId, [resolve, reject]);
-      });
-
-      this._dispatchCommand('getRoiOverlayBackgroundColorHex', [
-        promiseRequestId,
-      ]);
-
-      return promise;
-    } else if (this.isIos()) {
-      return NativeModules.BarkoderReactNativeViewManager.getRoiOverlayBackgroundColorHex(
-        findNodeHandle(this._barkoderViewRef.current)
-      );
-    } else {
-      throw new Error(OS_NOT_SUPPORTED);
-    }
+    return this._call((viewTag) => this._native().getRoiOverlayBackgroundColorHex(viewTag));
   }
 
   /**
@@ -699,25 +545,7 @@ export class Barkoder {
    * @returns A promise that resolves with a boolean indicating whether the color was successfully set.
    */
   setRoiOverlayBackgroundColor(hexColor: String): Promise<boolean> {
-    if (this.isAndroid()) {
-      let promisesMap = this._promisesMap;
-      let promiseRequestId = ++this._promiseRequestId;
-
-      let promise = new Promise<boolean>((resolve, reject) => {
-        promisesMap.set(promiseRequestId, [resolve, reject]);
-      });
-
-      this._dispatchCommand('setRoiOverlayBackgroundColor', [promiseRequestId, hexColor]);
-
-      return promise;
-    } else if (this.isIos()) {
-      return NativeModules.BarkoderReactNativeViewManager.setRoiOverlayBackgroundColor(
-        findNodeHandle(this._barkoderViewRef.current),
-        hexColor
-      );
-    } else {
-      throw new Error(OS_NOT_SUPPORTED);
-    }
+    return this._call((viewTag) => this._native().setRoiOverlayBackgroundColor(viewTag, str(hexColor)));
   }
 
   /**
@@ -725,26 +553,7 @@ export class Barkoder {
    * @returns A promise that resolves with a boolean indicating whether close session on result is enabled.
    */
   isCloseSessionOnResultEnabled(): Promise<boolean> {
-    if (this.isAndroid()) {
-      let promisesMap = this._promisesMap;
-      let promiseRequestId = ++this._promiseRequestId;
-
-      let promise = new Promise<boolean>((resolve, reject) => {
-        promisesMap.set(promiseRequestId, [resolve, reject]);
-      });
-
-      this._dispatchCommand('isCloseSessionOnResultEnabled', [
-        promiseRequestId,
-      ]);
-
-      return promise;
-    } else if (this.isIos()) {
-      return NativeModules.BarkoderReactNativeViewManager.isCloseSessionOnResultEnabled(
-        findNodeHandle(this._barkoderViewRef.current)
-      );
-    } else {
-      throw new Error(OS_NOT_SUPPORTED);
-    }
+    return this._call((viewTag) => this._native().isCloseSessionOnResultEnabled(viewTag));
   }
 
   /**
@@ -752,7 +561,7 @@ export class Barkoder {
    * @param enabled - A boolean indicating whether to enable close session on result.
    */
   setCloseSessionOnResultEnabled(enabled: boolean) {
-    this._dispatchCommand('setCloseSessionOnResultEnabled', [enabled]);
+    this._run((viewTag) => this._native().setCloseSessionOnResultEnabled(viewTag, bool(enabled)));
   }
 
   /**
@@ -760,24 +569,7 @@ export class Barkoder {
    * @returns A promise that resolves with a boolean indicating whether image result is enabled.
    */
   isImageResultEnabled(): Promise<boolean> {
-    if (this.isAndroid()) {
-      let promisesMap = this._promisesMap;
-      let promiseRequestId = ++this._promiseRequestId;
-
-      let promise = new Promise<boolean>((resolve, reject) => {
-        promisesMap.set(promiseRequestId, [resolve, reject]);
-      });
-
-      this._dispatchCommand('isImageResultEnabled', [promiseRequestId]);
-
-      return promise;
-    } else if (this.isIos()) {
-      return NativeModules.BarkoderReactNativeViewManager.isImageResultEnabled(
-        findNodeHandle(this._barkoderViewRef.current)
-      );
-    } else {
-      throw new Error(OS_NOT_SUPPORTED);
-    }
+    return this._call((viewTag) => this._native().isImageResultEnabled(viewTag));
   }
 
   /**
@@ -785,7 +577,7 @@ export class Barkoder {
    * @param enabled - True to enable image result display, false to disable it.
    */
   setImageResultEnabled(enabled: boolean) {
-    this._dispatchCommand('setImageResultEnabled', [enabled]);
+    this._run((viewTag) => this._native().setImageResultEnabled(viewTag, bool(enabled)));
   }
 
   /**
@@ -793,26 +585,7 @@ export class Barkoder {
    * @returns A promise that resolves with a boolean indicating whether location in image result is enabled.
    */
   isLocationInImageResultEnabled(): Promise<boolean> {
-    if (this.isAndroid()) {
-      let promisesMap = this._promisesMap;
-      let promiseRequestId = ++this._promiseRequestId;
-
-      let promise = new Promise<boolean>((resolve, reject) => {
-        promisesMap.set(promiseRequestId, [resolve, reject]);
-      });
-
-      this._dispatchCommand('isLocationInImageResultEnabled', [
-        promiseRequestId,
-      ]);
-
-      return promise;
-    } else if (this.isIos()) {
-      return NativeModules.BarkoderReactNativeViewManager.isLocationInImageResultEnabled(
-        findNodeHandle(this._barkoderViewRef.current)
-      );
-    } else {
-      throw new Error(OS_NOT_SUPPORTED);
-    }
+    return this._call((viewTag) => this._native().isLocationInImageResultEnabled(viewTag));
   }
 
   /**
@@ -820,7 +593,7 @@ export class Barkoder {
    * @param enabled - True to display the location, false to hide it.
    */
   setLocationInImageResultEnabled(enabled: boolean) {
-    this._dispatchCommand('setLocationInImageResultEnabled', [enabled]);
+    this._run((viewTag) => this._native().setLocationInImageResultEnabled(viewTag, bool(enabled)));
   }
 
   /**
@@ -828,24 +601,7 @@ export class Barkoder {
    * @returns A promise that resolves with an array representing the region of interest (ROI).
    */
   getRegionOfInterest(): Promise<number[]> {
-    if (this.isAndroid()) {
-      let promisesMap = this._promisesMap;
-      let promiseRequestId = ++this._promiseRequestId;
-
-      let promise = new Promise<number[]>((resolve, reject) => {
-        promisesMap.set(promiseRequestId, [resolve, reject]);
-      });
-
-      this._dispatchCommand('getRegionOfInterest', [promiseRequestId]);
-
-      return promise;
-    } else if (this.isIos()) {
-      return NativeModules.BarkoderReactNativeViewManager.getRegionOfInterest(
-        findNodeHandle(this._barkoderViewRef.current)
-      );
-    } else {
-      throw new Error(OS_NOT_SUPPORTED);
-    }
+    return this._call((viewTag) => this._native().getRegionOfInterest(viewTag));
   }
 
   /**
@@ -862,28 +618,7 @@ export class Barkoder {
     width: number,
     height: number
   ): Promise<boolean> {
-    if (this.isAndroid()) {
-      let promisesMap = this._promisesMap;
-      let promiseRequestId = ++this._promiseRequestId;
-
-      let promise = new Promise<boolean>((resolve, reject) => {
-        promisesMap.set(promiseRequestId, [resolve, reject]);
-      });
-
-      this._dispatchCommand('setRegionOfInterest', [promiseRequestId, left, top, width, height]);
-
-      return promise;
-    } else if (this.isIos()) {
-      return NativeModules.BarkoderReactNativeViewManager.setRegionOfInterest(
-        findNodeHandle(this._barkoderViewRef.current),
-        left,
-        top,
-        width,
-        height
-      );
-    } else {
-      throw new Error(OS_NOT_SUPPORTED);
-    }
+    return this._call((viewTag) => this._native().setRegionOfInterest(viewTag, num(left), num(top), num(width), num(height)));
   }
 
   /**
@@ -891,24 +626,7 @@ export class Barkoder {
    * @returns {Promise<number>} A promise that resolves with the threads limit.
    */
   getThreadsLimit(): Promise<number> {
-    if (this.isAndroid()) {
-      let promisesMap = this._promisesMap;
-      let promiseRequestId = ++this._promiseRequestId;
-
-      let promise = new Promise<number>((resolve, reject) => {
-        promisesMap.set(promiseRequestId, [resolve, reject]);
-      });
-
-      this._dispatchCommand('getThreadsLimit', [promiseRequestId]);
-
-      return promise;
-    } else if (this.isIos()) {
-      return NativeModules.BarkoderReactNativeViewManager.getThreadsLimit(
-        findNodeHandle(this._barkoderViewRef.current)
-      );
-    } else {
-      throw new Error(OS_NOT_SUPPORTED);
-    }
+    return this._call((viewTag) => this._native().getThreadsLimit(viewTag));
   }
 
   /**
@@ -917,25 +635,7 @@ export class Barkoder {
    * @returns {Promise<boolean>} A promise that resolves with a boolean indicating whether the threads limit was successfully set.
    */
   setThreadsLimit(threadsLimit: number): Promise<boolean> {
-    if (this.isAndroid()) {
-      let promisesMap = this._promisesMap;
-      let promiseRequestId = ++this._promiseRequestId;
-
-      let promise = new Promise<boolean>((resolve, reject) => {
-        promisesMap.set(promiseRequestId, [resolve, reject]);
-      });
-
-      this._dispatchCommand('setThreadsLimit', [promiseRequestId, threadsLimit]);
-
-      return promise;
-    } else if (this.isIos()) {
-      return NativeModules.BarkoderReactNativeViewManager.setThreadsLimit(
-        findNodeHandle(this._barkoderViewRef.current),
-        threadsLimit
-      );
-    } else {
-      throw new Error(OS_NOT_SUPPORTED);
-    }
+    return this._call((viewTag) => this._native().setThreadsLimit(viewTag, num(threadsLimit)));
   }
 
   /**
@@ -943,24 +643,7 @@ export class Barkoder {
    * @returns {Promise<boolean>} A promise that resolves with a boolean indicating whether location in preview is enabled.
    */
   isLocationInPreviewEnabled(): Promise<boolean> {
-    if (this.isAndroid()) {
-      let promisesMap = this._promisesMap;
-      let promiseRequestId = ++this._promiseRequestId;
-
-      let promise = new Promise<boolean>((resolve, reject) => {
-        promisesMap.set(promiseRequestId, [resolve, reject]);
-      });
-
-      this._dispatchCommand('isLocationInPreviewEnabled', [promiseRequestId]);
-
-      return promise;
-    } else if (this.isIos()) {
-      return NativeModules.BarkoderReactNativeViewManager.isLocationInPreviewEnabled(
-        findNodeHandle(this._barkoderViewRef.current)
-      );
-    } else {
-      throw new Error(OS_NOT_SUPPORTED);
-    }
+    return this._call((viewTag) => this._native().isLocationInPreviewEnabled(viewTag));
   }
 
   /**
@@ -968,7 +651,7 @@ export class Barkoder {
    * @param enabled - True to display the location, false to hide it.
    */
   setLocationInPreviewEnabled(enabled: boolean) {
-    this._dispatchCommand('setLocationInPreviewEnabled', [enabled]);
+    this._run((viewTag) => this._native().setLocationInPreviewEnabled(viewTag, bool(enabled)));
   }
 
   /**
@@ -976,24 +659,7 @@ export class Barkoder {
    * @returns {Promise<boolean>} A promise that resolves with a boolean indicating whether the preview is mirrored.
    */
   isPreviewMirrored(): Promise<boolean> {
-    if (this.isAndroid()) {
-      let promisesMap = this._promisesMap;
-      let promiseRequestId = ++this._promiseRequestId;
-
-      let promise = new Promise<boolean>((resolve, reject) => {
-        promisesMap.set(promiseRequestId, [resolve, reject]);
-      });
-
-      this._dispatchCommand('isPreviewMirrored', [promiseRequestId]);
-
-      return promise;
-    } else if (this.isIos()) {
-      return NativeModules.BarkoderReactNativeViewManager.isPreviewMirrored(
-        findNodeHandle(this._barkoderViewRef.current)
-      );
-    } else {
-      throw new Error(OS_NOT_SUPPORTED);
-    }
+    return this._call((viewTag) => this._native().isPreviewMirrored(viewTag));
   }
 
   /**
@@ -1001,7 +667,7 @@ export class Barkoder {
    * @param enabled - True to mirror the preview, false to disable mirroring.
    */
   setPreviewMirrored(enabled: boolean) {
-    this._dispatchCommand('setPreviewMirrored', [enabled]);
+    this._run((viewTag) => this._native().setPreviewMirrored(viewTag, bool(enabled)));
   }
 
   /**
@@ -1009,24 +675,7 @@ export class Barkoder {
    * @returns {Promise<boolean>} A promise that resolves with a boolean indicating whether pinch to zoom is enabled.
    */
   isPinchToZoomEnabled(): Promise<boolean> {
-    if (this.isAndroid()) {
-      let promisesMap = this._promisesMap;
-      let promiseRequestId = ++this._promiseRequestId;
-
-      let promise = new Promise<boolean>((resolve, reject) => {
-        promisesMap.set(promiseRequestId, [resolve, reject]);
-      });
-
-      this._dispatchCommand('isPinchToZoomEnabled', [promiseRequestId]);
-
-      return promise;
-    } else if (this.isIos()) {
-      return NativeModules.BarkoderReactNativeViewManager.isPinchToZoomEnabled(
-        findNodeHandle(this._barkoderViewRef.current)
-      );
-    } else {
-      throw new Error(OS_NOT_SUPPORTED);
-    }
+    return this._call((viewTag) => this._native().isPinchToZoomEnabled(viewTag));
   }
 
   /**
@@ -1034,7 +683,7 @@ export class Barkoder {
    * @param enabled - True to enable pinch-to-zoom, false to disable it.
    */
   setPinchToZoomEnabled(enabled: boolean) {
-    this._dispatchCommand('setPinchToZoomEnabled', [enabled]);
+    this._run((viewTag) => this._native().setPinchToZoomEnabled(viewTag, bool(enabled)));
   }
 
   /**
@@ -1042,24 +691,7 @@ export class Barkoder {
    * @returns {Promise<boolean>} A promise that resolves with a boolean indicating whether the ROI is visible.
    */
   isRegionOfInterestVisible(): Promise<boolean> {
-    if (this.isAndroid()) {
-      let promisesMap = this._promisesMap;
-      let promiseRequestId = ++this._promiseRequestId;
-
-      let promise = new Promise<boolean>((resolve, reject) => {
-        promisesMap.set(promiseRequestId, [resolve, reject]);
-      });
-
-      this._dispatchCommand('isRegionOfInterestVisible', [promiseRequestId]);
-
-      return promise;
-    } else if (this.isIos()) {
-      return NativeModules.BarkoderReactNativeViewManager.isRegionOfInterestVisible(
-        findNodeHandle(this._barkoderViewRef.current)
-      );
-    } else {
-      throw new Error(OS_NOT_SUPPORTED);
-    }
+    return this._call((viewTag) => this._native().isRegionOfInterestVisible(viewTag));
   }
 
   /**
@@ -1067,7 +699,7 @@ export class Barkoder {
    * @param visible - True to make the ROI visible, false to hide it.
    */
   setRegionOfInterestVisible(visible: boolean) {
-    this._dispatchCommand('setRegionOfInterestVisible', [visible]);
+    this._run((viewTag) => this._native().setRegionOfInterestVisible(viewTag, bool(visible)));
   }
 
   /**
@@ -1075,24 +707,7 @@ export class Barkoder {
    * @returns {Promise<boolean>} A promise that resolves with a boolean indicating whether the beep on success is enabled.
    */
   isBeepOnSuccessEnabled(): Promise<boolean> {
-    if (this.isAndroid()) {
-      let promisesMap = this._promisesMap;
-      let promiseRequestId = ++this._promiseRequestId;
-
-      let promise = new Promise<boolean>((resolve, reject) => {
-        promisesMap.set(promiseRequestId, [resolve, reject]);
-      });
-
-      this._dispatchCommand('isBeepOnSuccessEnabled', [promiseRequestId]);
-
-      return promise;
-    } else if (this.isIos()) {
-      return NativeModules.BarkoderReactNativeViewManager.isBeepOnSuccessEnabled(
-        findNodeHandle(this._barkoderViewRef.current)
-      );
-    } else {
-      throw new Error(OS_NOT_SUPPORTED);
-    }
+    return this._call((viewTag) => this._native().isBeepOnSuccessEnabled(viewTag));
   }
 
   /**
@@ -1100,7 +715,7 @@ export class Barkoder {
    * @param enabled - True to enable beep sound, false to disable it.
    */
   setBeepOnSuccessEnabled(enabled: boolean) {
-    this._dispatchCommand('setBeepOnSuccessEnabled', [enabled]);
+    this._run((viewTag) => this._native().setBeepOnSuccessEnabled(viewTag, bool(enabled)));
   }
 
   /**
@@ -1108,24 +723,7 @@ export class Barkoder {
    * @returns {Promise<boolean>} A promise that resolves with a boolean indicating whether vibrate on success is enabled.
    */
   isVibrateOnSuccessEnabled(): Promise<boolean> {
-    if (this.isAndroid()) {
-      let promisesMap = this._promisesMap;
-      let promiseRequestId = ++this._promiseRequestId;
-
-      let promise = new Promise<boolean>((resolve, reject) => {
-        promisesMap.set(promiseRequestId, [resolve, reject]);
-      });
-
-      this._dispatchCommand('isVibrateOnSuccessEnabled', [promiseRequestId]);
-
-      return promise;
-    } else if (this.isIos()) {
-      return NativeModules.BarkoderReactNativeViewManager.isVibrateOnSuccessEnabled(
-        findNodeHandle(this._barkoderViewRef.current)
-      );
-    } else {
-      throw new Error(OS_NOT_SUPPORTED);
-    }
+    return this._call((viewTag) => this._native().isVibrateOnSuccessEnabled(viewTag));
   }
 
   /**
@@ -1133,7 +731,7 @@ export class Barkoder {
    * @param enabled - True to enable vibration, false to disable it.
    */
   setVibrateOnSuccessEnabled(enabled: boolean) {
-    this._dispatchCommand('setVibrateOnSuccessEnabled', [enabled]);
+    this._run((viewTag) => this._native().setVibrateOnSuccessEnabled(viewTag, bool(enabled)));
   }
 
   /**
@@ -1141,24 +739,7 @@ export class Barkoder {
    * @returns {Promise<string>} A promise that resolves with the encoding character set.
    */
   getEncodingCharacterSet(): Promise<string> {
-    if (this.isAndroid()) {
-      let promisesMap = this._promisesMap;
-      let promiseRequestId = ++this._promiseRequestId;
-
-      let promise = new Promise<string>((resolve, reject) => {
-        promisesMap.set(promiseRequestId, [resolve, reject]);
-      });
-
-      this._dispatchCommand('getEncodingCharacterSet', [promiseRequestId]);
-
-      return promise;
-    } else if (this.isIos()) {
-      return NativeModules.BarkoderReactNativeViewManager.getEncodingCharacterSet(
-        findNodeHandle(this._barkoderViewRef.current)
-      );
-    } else {
-      throw new Error(OS_NOT_SUPPORTED);
-    }
+    return this._call((viewTag) => this._native().getEncodingCharacterSet(viewTag));
   }
 
   /**
@@ -1166,24 +747,7 @@ export class Barkoder {
    * @returns {Promise<string>} A promise that resolves with the match filter string.
    */
   getMatchFilter(): Promise<string> {
-    if (this.isAndroid()) {
-      let promisesMap = this._promisesMap;
-      let promiseRequestId = ++this._promiseRequestId;
-
-      let promise = new Promise<string>((resolve, reject) => {
-        promisesMap.set(promiseRequestId, [resolve, reject]);
-      });
-
-      this._dispatchCommand('getMatchFilter', [promiseRequestId]);
-
-      return promise;
-    } else if (this.isIos()) {
-      return NativeModules.BarkoderReactNativeViewManager.getMatchFilter(
-        findNodeHandle(this._barkoderViewRef.current)
-      );
-    } else {
-      throw new Error(OS_NOT_SUPPORTED);
-    }
+    return this._call((viewTag) => this._native().getMatchFilter(viewTag));
   }
 
   /**
@@ -1191,24 +755,7 @@ export class Barkoder {
    * @returns {Promise<boolean>} A promise that resolves with a boolean indicating if only matched results are returned.
    */
   getReturnOnlyMatchedResults(): Promise<boolean> {
-    if (this.isAndroid()) {
-      let promisesMap = this._promisesMap;
-      let promiseRequestId = ++this._promiseRequestId;
-
-      let promise = new Promise<boolean>((resolve, reject) => {
-        promisesMap.set(promiseRequestId, [resolve, reject]);
-      });
-
-      this._dispatchCommand('getReturnOnlyMatchedResults', [promiseRequestId]);
-
-      return promise;
-    } else if (this.isIos()) {
-      return NativeModules.BarkoderReactNativeViewManager.getReturnOnlyMatchedResults(
-        findNodeHandle(this._barkoderViewRef.current)
-      );
-    } else {
-      throw new Error(OS_NOT_SUPPORTED);
-    }
+    return this._call((viewTag) => this._native().getReturnOnlyMatchedResults(viewTag));
   }
 
   /**
@@ -1216,24 +763,7 @@ export class Barkoder {
    * @returns {Promise<string>} A promise that resolves with the version of the Barkoder SDK.
    */
   getVersion(): Promise<string> {
-    if (this.isAndroid()) {
-      let promisesMap = this._promisesMap;
-      let promiseRequestId = ++this._promiseRequestId;
-
-      let promise = new Promise<string>((resolve, reject) => {
-        promisesMap.set(promiseRequestId, [resolve, reject]);
-      });
-
-      this._dispatchCommand('getVersion', [promiseRequestId]);
-
-      return promise;
-    } else if (this.isIos()) {
-      return NativeModules.BarkoderReactNativeViewManager.getVersion(
-        findNodeHandle(this._barkoderViewRef.current)
-      );
-    } else {
-      throw new Error(OS_NOT_SUPPORTED);
-    }
+    return this._call((viewTag) => this._native().getVersion(viewTag));
   }
 
   /**
@@ -1241,24 +771,7 @@ export class Barkoder {
    * @returns {Promise<string>} A promise that resolves with the version of the Barkoder library.
    */
     getLibVersion(): Promise<string> {
-      if (this.isAndroid()) {
-        let promisesMap = this._promisesMap;
-        let promiseRequestId = ++this._promiseRequestId;
-  
-        let promise = new Promise<string>((resolve, reject) => {
-          promisesMap.set(promiseRequestId, [resolve, reject]);
-        });
-  
-        this._dispatchCommand('getLibVersion', [promiseRequestId]);
-  
-        return promise;
-      } else if (this.isIos()) {
-        return NativeModules.BarkoderReactNativeViewManager.getLibVersion(
-          findNodeHandle(this._barkoderViewRef.current)
-        );
-      } else {
-        throw new Error(OS_NOT_SUPPORTED);
-      }
+      return this._call((viewTag) => this._native().getLibVersion(viewTag));
     }
 
   /**
@@ -1266,24 +779,7 @@ export class Barkoder {
    * @returns {Promise<Barkoder.DecodingSpeed>} A promise that resolves with the decoding speed configuration.
    */
   getDecodingSpeed(): Promise<Barkoder.DecodingSpeed> {
-    if (this.isAndroid()) {
-      let promisesMap = this._promisesMap;
-      let promiseRequestId = ++this._promiseRequestId;
-
-      let promise = new Promise<Barkoder.DecodingSpeed>((resolve, reject) => {
-        promisesMap.set(promiseRequestId, [resolve, reject]);
-      });
-
-      this._dispatchCommand('getDecodingSpeed', [promiseRequestId]);
-
-      return promise;
-    } else if (this.isIos()) {
-      return NativeModules.BarkoderReactNativeViewManager.getDecodingSpeed(
-        findNodeHandle(this._barkoderViewRef.current)
-      );
-    } else {
-      throw new Error(OS_NOT_SUPPORTED);
-    }
+    return this._call((viewTag) => this._native().getDecodingSpeed(viewTag));
   }
 
   /**
@@ -1291,24 +787,7 @@ export class Barkoder {
    * @returns {Promise<Barkoder.FormattingType>} A promise that resolves with the formatting type configuration.
    */
   getFormattingType(): Promise<Barkoder.FormattingType> {
-    if (this.isAndroid()) {
-      let promisesMap = this._promisesMap;
-      let promiseRequestId = ++this._promiseRequestId;
-
-      let promise = new Promise<Barkoder.FormattingType>((resolve, reject) => {
-        promisesMap.set(promiseRequestId, [resolve, reject]);
-      });
-
-      this._dispatchCommand('getFormattingType', [promiseRequestId]);
-
-      return promise;
-    } else if (this.isIos()) {
-      return NativeModules.BarkoderReactNativeViewManager.getFormattingType(
-        findNodeHandle(this._barkoderViewRef.current)
-      );
-    } else {
-      throw new Error(OS_NOT_SUPPORTED);
-    }
+    return this._call((viewTag) => this._native().getFormattingType(viewTag));
   }
 
   /**
@@ -1317,25 +796,7 @@ export class Barkoder {
    * @returns {Promise<boolean>} A promise that resolves with a boolean indicating whether the barcode type is enabled.
    */
   isBarcodeTypeEnabled(barcodeType: Barkoder.BarcodeType): Promise<boolean> {
-    if (this.isAndroid()) {
-      let promisesMap = this._promisesMap;
-      let promiseRequestId = ++this._promiseRequestId;
-
-      let promise = new Promise<boolean>((resolve, reject) => {
-        promisesMap.set(promiseRequestId, [resolve, reject]);
-      });
-
-      this._dispatchCommand('isBarcodeTypeEnabled', [promiseRequestId, barcodeType]);
-
-      return promise;
-    } else if (this.isIos()) {
-      return NativeModules.BarkoderReactNativeViewManager.isBarcodeTypeEnabled(
-        findNodeHandle(this._barkoderViewRef.current),
-        barcodeType
-      );
-    } else {
-      throw new Error(OS_NOT_SUPPORTED);
-    }
+    return this._call((viewTag) => this._native().isBarcodeTypeEnabled(viewTag, num(barcodeType)));
   }
 
   /**
@@ -1344,25 +805,7 @@ export class Barkoder {
    * @returns {Promise<number[]>} A promise that resolves with an array representing the length range of the barcode type.
    */
   getBarcodeTypeLengthRange(barcodeType: Barkoder.BarcodeType): Promise<number[]> {
-    if (this.isAndroid()) {
-      let promisesMap = this._promisesMap;
-      let promiseRequestId = ++this._promiseRequestId;
-
-      let promise = new Promise<number[]>((resolve, reject) => {
-        promisesMap.set(promiseRequestId, [resolve, reject]);
-      });
-
-      this._dispatchCommand('getBarcodeTypeLengthRange', [promiseRequestId, barcodeType]);
-
-      return promise;
-    } else if (this.isIos()) {
-      return NativeModules.BarkoderReactNativeViewManager.getBarcodeTypeLengthRange(
-        findNodeHandle(this._barkoderViewRef.current),
-        barcodeType
-      );
-    } else {
-      throw new Error(OS_NOT_SUPPORTED);
-    }
+    return this._call((viewTag) => this._native().getBarcodeTypeLengthRange(viewTag, num(barcodeType)));
   }
 
   /**
@@ -1373,27 +816,7 @@ export class Barkoder {
    * @returns {Promise<boolean>} A promise that resolves with a boolean indicating whether the length range was successfully set.
    */
   setBarcodeTypeLengthRange(barcodeType: Barkoder.BarcodeType, min: number, max: number): Promise<boolean> {
-    if (this.isAndroid()) {
-      let promisesMap = this._promisesMap;
-      let promiseRequestId = ++this._promiseRequestId;
-
-      let promise = new Promise<boolean>((resolve, reject) => {
-        promisesMap.set(promiseRequestId, [resolve, reject]);
-      });
-
-      this._dispatchCommand('setBarcodeTypeLengthRange', [promiseRequestId, barcodeType, min, max]);
-
-      return promise;
-    } else if (this.isIos()) {
-      return NativeModules.BarkoderReactNativeViewManager.setBarcodeTypeLengthRange(
-        findNodeHandle(this._barkoderViewRef.current),
-        barcodeType,
-        min,
-        max,
-      );
-    } else {
-      throw new Error(OS_NOT_SUPPORTED);
-    }
+    return this._call((viewTag) => this._native().setBarcodeTypeLengthRange(viewTag, num(barcodeType), num(min), num(max)));
   }
 
   /**
@@ -1404,25 +827,7 @@ export class Barkoder {
   configureBarkoder(barkoderConfig: Barkoder.BarkoderConfig): Promise<boolean> {
     const jsonString = barkoderConfig.toJsonString();
 
-    if (this.isAndroid()) {
-      let promisesMap = this._promisesMap;
-      let promiseRequestId = ++this._promiseRequestId;
-
-      let promise = new Promise<boolean>((resolve, reject) => {
-        promisesMap.set(promiseRequestId, [resolve, reject]);
-      });
-
-      this._dispatchCommand('configureBarkoder', [promiseRequestId, jsonString]);
-
-      return promise;
-    } else if (this.isIos()) {
-      return NativeModules.BarkoderReactNativeViewManager.configureBarkoder(
-        findNodeHandle(this._barkoderViewRef.current),
-        jsonString,
-      );
-    } else {
-      throw new Error(OS_NOT_SUPPORTED);
-    }
+    return this._call((viewTag) => this._native().configureBarkoder(viewTag, str(jsonString)));
   }
 
   /**
@@ -1431,7 +836,7 @@ export class Barkoder {
    * @param enabled - True to enable the barcode type, false to disable it.
    */
   setBarcodeTypeEnabled(barcodeType: Barkoder.BarcodeType, enabled: boolean) {
-    this._dispatchCommand('setBarcodeTypeEnabled', [barcodeType, enabled]);
+    this._run((viewTag) => this._native().setBarcodeTypeEnabled(viewTag, num(barcodeType), bool(enabled)));
   }
 
   /**
@@ -1439,24 +844,7 @@ export class Barkoder {
    * @returns {Promise<Barkoder.MsiChecksumType>} A promise that resolves with the checksum type for MSI barcodes.
    */
   getMsiChecksumType(): Promise<Barkoder.MsiChecksumType> {
-    if (this.isAndroid()) {
-      let promisesMap = this._promisesMap;
-      let promiseRequestId = ++this._promiseRequestId;
-
-      let promise = new Promise<Barkoder.MsiChecksumType>((resolve, reject) => {
-        promisesMap.set(promiseRequestId, [resolve, reject]);
-      });
-
-      this._dispatchCommand('getMsiChecksumType', [promiseRequestId]);
-
-      return promise;
-    } else if (this.isIos()) {
-      return NativeModules.BarkoderReactNativeViewManager.getMsiChecksumType(
-        findNodeHandle(this._barkoderViewRef.current)
-      );
-    } else {
-      throw new Error(OS_NOT_SUPPORTED);
-    }
+    return this._call((viewTag) => this._native().getMsiChecksumType(viewTag));
   }
 
   /**
@@ -1464,7 +852,7 @@ export class Barkoder {
   * @param msiChecksumType - The MSI checksum type to set.
   */
   setMsiChecksumType(msiChecksumType: Barkoder.MsiChecksumType) {
-    this._dispatchCommand('setMsiChecksumType', [msiChecksumType]);
+    this._run((viewTag) => this._native().setMsiChecksumType(viewTag, num(msiChecksumType)));
   }
 
   /**
@@ -1472,24 +860,7 @@ export class Barkoder {
    * @returns {Promise<Barkoder.Code39ChecksumType>} A promise that resolves with the checksum type for Code 39 barcodes.
    */
   getCode39ChecksumType(): Promise<Barkoder.Code39ChecksumType> {
-    if (this.isAndroid()) {
-      let promisesMap = this._promisesMap;
-      let promiseRequestId = ++this._promiseRequestId;
-
-      let promise = new Promise<Barkoder.Code39ChecksumType>((resolve, reject) => {
-        promisesMap.set(promiseRequestId, [resolve, reject]);
-      });
-
-      this._dispatchCommand('getCode39ChecksumType', [promiseRequestId]);
-
-      return promise;
-    } else if (this.isIos()) {
-      return NativeModules.BarkoderReactNativeViewManager.getCode39ChecksumType(
-        findNodeHandle(this._barkoderViewRef.current)
-      );
-    } else {
-      throw new Error(OS_NOT_SUPPORTED);
-    }
+    return this._call((viewTag) => this._native().getCode39ChecksumType(viewTag));
   }
 
   /**
@@ -1497,7 +868,7 @@ export class Barkoder {
    * @param code39ChecksumType - The checksum type to set for Code 39 barcodes.
    */
   setCode39ChecksumType(code39ChecksumType: Barkoder.Code39ChecksumType) {
-    this._dispatchCommand('setCode39ChecksumType', [code39ChecksumType]);
+    this._run((viewTag) => this._native().setCode39ChecksumType(viewTag, num(code39ChecksumType)));
   }
 
   /**
@@ -1505,24 +876,7 @@ export class Barkoder {
    * @returns {Promise<Barkoder.Code11ChecksumType>} A promise that resolves with the checksum type for Code 11 barcodes.
    */
   getCode11ChecksumType(): Promise<Barkoder.Code11ChecksumType> {
-    if (this.isAndroid()) {
-      let promisesMap = this._promisesMap;
-      let promiseRequestId = ++this._promiseRequestId;
-
-      let promise = new Promise<Barkoder.Code11ChecksumType>((resolve, reject) => {
-        promisesMap.set(promiseRequestId, [resolve, reject]);
-      });
-
-      this._dispatchCommand('getCode11ChecksumType', [promiseRequestId]);
-
-      return promise;
-    } else if (this.isIos()) {
-      return NativeModules.BarkoderReactNativeViewManager.getCode11ChecksumType(
-        findNodeHandle(this._barkoderViewRef.current)
-      );
-    } else {
-      throw new Error(OS_NOT_SUPPORTED);
-    }
+    return this._call((viewTag) => this._native().getCode11ChecksumType(viewTag));
   }
 
   /**
@@ -1530,7 +884,7 @@ export class Barkoder {
    * @param code11ChecksumType - The checksum type to set for Code 11 barcodes.
    */
   setCode11ChecksumType(code11ChecksumType: Barkoder.Code11ChecksumType) {
-    this._dispatchCommand('setCode11ChecksumType', [code11ChecksumType]);
+    this._run((viewTag) => this._native().setCode11ChecksumType(viewTag, num(code11ChecksumType)));
   }
 
   /**
@@ -1538,59 +892,31 @@ export class Barkoder {
    * @param maximumResultsCount - The maximum number of results to return.
    */
   setMaximumResultsCount(maximumResultsCount: number) {
-    this._dispatchCommand('setMaximumResultsCount', [maximumResultsCount]);
+    this._run((viewTag) => this._native().setMaximumResultsCount(viewTag, num(maximumResultsCount)));
   }
 
   /**
    * Sets the caching duration (in milliseconds) for multi-code results.
    * @param multicodeCachingDuration - The caching duration (in milliseconds) for multi-code results.
    */
-  setMulticodeCachingDuration(multicodeCachingDuration: number) {
-    if (this.isAndroid()) {
-      let promisesMap = this._promisesMap;
-      let promiseRequestId = ++this._promiseRequestId;
-
-      let promise = new Promise<boolean>((resolve, reject) => {
-        promisesMap.set(promiseRequestId, [resolve, reject]);
-      });
-
-      this._dispatchCommand('setMulticodeCachingDuration', [promiseRequestId, multicodeCachingDuration]);
-
-      return promise;
-    } else if (this.isIos()) {
-      return NativeModules.BarkoderReactNativeViewManager.setMulticodeCachingDuration(
-        findNodeHandle(this._barkoderViewRef.current),
-        multicodeCachingDuration
-      );
-    } else {
-      throw new Error(OS_NOT_SUPPORTED);
-    }
+  // Typed as before (any), so existing code still compiles. The promise resolves with true
+  setMulticodeCachingDuration(multicodeCachingDuration: number): any {
+    const promise = this._call((viewTag) => this._native().setMulticodeCachingDuration(viewTag, num(multicodeCachingDuration)));
+    // Callers that ignore the answer get no unhandled-rejection warning (these returned nothing on iOS before)
+    promise.catch(() => {});
+    return promise;
   }
 
   /**
    * Sets whether multi-code caching is enabled.
    * @param multicodeCachingEnabled - A boolean indicating whether to enable multi-code caching.
    */
-  setMulticodeCachingEnabled(multicodeCachingEnabled: boolean) {
-    if (this.isAndroid()) {
-      let promisesMap = this._promisesMap;
-      let promiseRequestId = ++this._promiseRequestId;
-
-      let promise = new Promise<boolean>((resolve, reject) => {
-        promisesMap.set(promiseRequestId, [resolve, reject]);
-      });
-
-      this._dispatchCommand('setMulticodeCachingEnabled', [promiseRequestId, multicodeCachingEnabled]);
-
-      return promise;
-    } else if (this.isIos()) {
-      return NativeModules.BarkoderReactNativeViewManager.setMulticodeCachingEnabled(
-        findNodeHandle(this._barkoderViewRef.current),
-        multicodeCachingEnabled
-      );
-    } else {
-      throw new Error(OS_NOT_SUPPORTED);
-    }
+  // Typed as before (any), so existing code still compiles. The promise resolves with true
+  setMulticodeCachingEnabled(multicodeCachingEnabled: boolean): any {
+    const promise = this._call((viewTag) => this._native().setMulticodeCachingEnabled(viewTag, bool(multicodeCachingEnabled)));
+    // Callers that ignore the answer get no unhandled-rejection warning (these returned nothing on iOS before)
+    promise.catch(() => {});
+    return promise;
   }
 
   /**
@@ -1598,24 +924,7 @@ export class Barkoder {
    * @returns {Promise<number>} A promise that resolves with the maximum number of results to return.
    */
   getMaximumResultsCount(): Promise<number> {
-    if (this.isAndroid()) {
-      let promisesMap = this._promisesMap;
-      let promiseRequestId = ++this._promiseRequestId;
-
-      let promise = new Promise<number>((resolve, reject) => {
-        promisesMap.set(promiseRequestId, [resolve, reject]);
-      });
-
-      this._dispatchCommand('getMaximumResultsCount', [promiseRequestId]);
-
-      return promise;
-    } else if (this.isIos()) {
-      return NativeModules.BarkoderReactNativeViewManager.getMaximumResultsCount(
-        findNodeHandle(this._barkoderViewRef.current)
-      );
-    } else {
-      throw new Error(OS_NOT_SUPPORTED);
-    }
+    return this._call((viewTag) => this._native().getMaximumResultsCount(viewTag));
   }
 
   /**
@@ -1623,24 +932,7 @@ export class Barkoder {
 * @returns {Promise<boolean>} A promise that resolves with a boolean indicating whether DPM mode for Datamatrix barcodes is enabled.
 */
   isDatamatrixDpmModeEnabled(): Promise<boolean> {
-    if (this.isAndroid()) {
-      let promisesMap = this._promisesMap;
-      let promiseRequestId = ++this._promiseRequestId;
-
-      let promise = new Promise<boolean>((resolve, reject) => {
-        promisesMap.set(promiseRequestId, [resolve, reject]);
-      });
-
-      this._dispatchCommand('isDatamatrixDpmModeEnabled', [promiseRequestId]);
-
-      return promise;
-    } else if (this.isIos()) {
-      return NativeModules.BarkoderReactNativeViewManager.isDatamatrixDpmModeEnabled(
-        findNodeHandle(this._barkoderViewRef.current)
-      );
-    } else {
-      throw new Error(OS_NOT_SUPPORTED);
-    }
+    return this._call((viewTag) => this._native().isDatamatrixDpmModeEnabled(viewTag));
   }
 
   /**
@@ -1648,7 +940,7 @@ export class Barkoder {
    * @param enabled - True to enable DPM mode, false to disable it.
    */
   setDatamatrixDpmModeEnabled(enabled: boolean) {
-    this._dispatchCommand('setDatamatrixDpmModeEnabled', [enabled]);
+    this._run((viewTag) => this._native().setDatamatrixDpmModeEnabled(viewTag, bool(enabled)));
   }
 
   /**
@@ -1656,24 +948,7 @@ export class Barkoder {
 * @returns {Promise<boolean>} A promise that resolves with a boolean indicating whether DPM mode for QR barcodes is enabled.
 */
   isQrDpmModeEnabled(): Promise<boolean> {
-    if (this.isAndroid()) {
-      let promisesMap = this._promisesMap;
-      let promiseRequestId = ++this._promiseRequestId;
-
-      let promise = new Promise<boolean>((resolve, reject) => {
-        promisesMap.set(promiseRequestId, [resolve, reject]);
-      });
-
-      this._dispatchCommand('isQrDpmModeEnabled', [promiseRequestId]);
-
-      return promise;
-    } else if (this.isIos()) {
-      return NativeModules.BarkoderReactNativeViewManager.isQrDpmModeEnabled(
-        findNodeHandle(this._barkoderViewRef.current)
-      );
-    } else {
-      throw new Error(OS_NOT_SUPPORTED);
-    }
+    return this._call((viewTag) => this._native().isQrDpmModeEnabled(viewTag));
   }
 
   /**
@@ -1681,7 +956,7 @@ export class Barkoder {
  * @param enabled - True to enable multi-part merge mode, false to disable it.
  */
   setQrMultiPartMergeEnabled(enabled: boolean) {
-    this._dispatchCommand('setQrMultiPartMergeEnabled', [enabled]);
+    this._run((viewTag) => this._native().setQrMultiPartMergeEnabled(viewTag, bool(enabled)));
   }
 
     /**
@@ -1689,24 +964,7 @@ export class Barkoder {
 * @returns {Promise<boolean>} A promise that resolves with a boolean indicating whether the QR multi-part merge mode is enabled.
 */
   isQrMultiPartMergeEnabled(): Promise<boolean> {
-    if (this.isAndroid()) {
-      let promisesMap = this._promisesMap;
-      let promiseRequestId = ++this._promiseRequestId;
-
-      let promise = new Promise<boolean>((resolve, reject) => {
-        promisesMap.set(promiseRequestId, [resolve, reject]);
-      });
-
-      this._dispatchCommand('isQrMultiPartMergeEnabled', [promiseRequestId]);
-
-      return promise;
-    } else if (this.isIos()) {
-      return NativeModules.BarkoderReactNativeViewManager.isQrMultiPartMergeEnabled(
-        findNodeHandle(this._barkoderViewRef.current)
-      );
-    } else {
-      throw new Error(OS_NOT_SUPPORTED);
-    }
+    return this._call((viewTag) => this._native().isQrMultiPartMergeEnabled(viewTag));
   }
 
   /**
@@ -1714,7 +972,7 @@ export class Barkoder {
  * @param enabled - True to enable DPM mode, false to disable it.
  */
   setQrDpmModeEnabled(enabled: boolean) {
-    this._dispatchCommand('setQrDpmModeEnabled', [enabled]);
+    this._run((viewTag) => this._native().setQrDpmModeEnabled(viewTag, bool(enabled)));
   }
 
   /**
@@ -1722,24 +980,7 @@ export class Barkoder {
 * @returns {Promise<boolean>} A promise that resolves with a boolean indicating whether DPM mode for QR Micro barcodes is enabled.
 */
   isQrMicroDpmModeEnabled(): Promise<boolean> {
-    if (this.isAndroid()) {
-      let promisesMap = this._promisesMap;
-      let promiseRequestId = ++this._promiseRequestId;
-
-      let promise = new Promise<boolean>((resolve, reject) => {
-        promisesMap.set(promiseRequestId, [resolve, reject]);
-      });
-
-      this._dispatchCommand('isQrMicroDpmModeEnabled', [promiseRequestId]);
-
-      return promise;
-    } else if (this.isIos()) {
-      return NativeModules.BarkoderReactNativeViewManager.isQrMicroDpmModeEnabled(
-        findNodeHandle(this._barkoderViewRef.current)
-      );
-    } else {
-      throw new Error(OS_NOT_SUPPORTED);
-    }
+    return this._call((viewTag) => this._native().isQrMicroDpmModeEnabled(viewTag));
   }
 
   /**
@@ -1747,7 +988,7 @@ export class Barkoder {
 * @param enabled - True to enable DPM mode, false to disable it.
 */
   setQrMicroDpmModeEnabled(enabled: boolean) {
-    this._dispatchCommand('setQrMicroDpmModeEnabled', [enabled]);
+    this._run((viewTag) => this._native().setQrMicroDpmModeEnabled(viewTag, bool(enabled)));
   }
 
   /**
@@ -1755,24 +996,7 @@ export class Barkoder {
 * @returns {Promise<boolean>} A promise that resolves with a boolean indicating whether Master checksum is enabled when scanning ID Documents 
 */
   isIdDocumentMasterChecksumEnabled(): Promise<boolean> {
-    if (this.isAndroid()) {
-      let promisesMap = this._promisesMap;
-      let promiseRequestId = ++this._promiseRequestId;
-
-      let promise = new Promise<boolean>((resolve, reject) => {
-        promisesMap.set(promiseRequestId, [resolve, reject]);
-      });
-
-      this._dispatchCommand('isIdDocumentMasterChecksumEnabled', [promiseRequestId]);
-
-      return promise;
-    } else if (this.isIos()) {
-      return NativeModules.BarkoderReactNativeViewManager.isIdDocumentMasterChecksumEnabled(
-        findNodeHandle(this._barkoderViewRef.current)
-      );
-    } else {
-      throw new Error(OS_NOT_SUPPORTED);
-    }
+    return this._call((viewTag) => this._native().isIdDocumentMasterChecksumEnabled(viewTag));
   }
 
   /**
@@ -1780,7 +1004,7 @@ export class Barkoder {
 * @param enabled - True to enable Master checksum, false to disable it.
 */
   setIdDocumentMasterChecksumEnabled(enabled: boolean) {
-    this._dispatchCommand('setIdDocumentMasterChecksumEnabled', [enabled]);
+    this._run((viewTag) => this._native().setIdDocumentMasterChecksumEnabled(viewTag, bool(enabled)));
   }
 
   /**
@@ -1788,24 +1012,7 @@ export class Barkoder {
    * @returns {Promise<boolean>} A promise that resolves with a boolean indicating whether the deblurring feature for UPC/EAN barcodes is enabled.
    */
   isUpcEanDeblurEnabled(): Promise<boolean> {
-    if (this.isAndroid()) {
-      let promisesMap = this._promisesMap;
-      let promiseRequestId = ++this._promiseRequestId;
-
-      let promise = new Promise<boolean>((resolve, reject) => {
-        promisesMap.set(promiseRequestId, [resolve, reject]);
-      });
-
-      this._dispatchCommand('isUpcEanDeblurEnabled', [promiseRequestId]);
-
-      return promise;
-    } else if (this.isIos()) {
-      return NativeModules.BarkoderReactNativeViewManager.isUpcEanDeblurEnabled(
-        findNodeHandle(this._barkoderViewRef.current)
-      );
-    } else {
-      throw new Error(OS_NOT_SUPPORTED);
-    }
+    return this._call((viewTag) => this._native().isUpcEanDeblurEnabled(viewTag));
   }
 
   /**
@@ -1813,7 +1020,7 @@ export class Barkoder {
    * @param enabled - A boolean indicating whether to enable the deblurring feature for UPC/EAN barcodes.
    */
   setUpcEanDeblurEnabled(enabled: boolean) {
-    this._dispatchCommand('setUpcEanDeblurEnabled', [enabled]);
+    this._run((viewTag) => this._native().setUpcEanDeblurEnabled(viewTag, bool(enabled)));
   }
 
   /**
@@ -1821,24 +1028,7 @@ export class Barkoder {
    * @returns {Promise<boolean>} A promise that resolves with a boolean indicating whether the detection of misshaped 1D barcodes is enabled.
    */
   isMisshaped1DEnabled(): Promise<boolean> {
-    if (this.isAndroid()) {
-      let promisesMap = this._promisesMap;
-      let promiseRequestId = ++this._promiseRequestId;
-
-      let promise = new Promise<boolean>((resolve, reject) => {
-        promisesMap.set(promiseRequestId, [resolve, reject]);
-      });
-
-      this._dispatchCommand('isMisshaped1DEnabled', [promiseRequestId]);
-
-      return promise;
-    } else if (this.isIos()) {
-      return NativeModules.BarkoderReactNativeViewManager.isMisshaped1DEnabled(
-        findNodeHandle(this._barkoderViewRef.current)
-      );
-    } else {
-      throw new Error(OS_NOT_SUPPORTED);
-    }
+    return this._call((viewTag) => this._native().isMisshaped1DEnabled(viewTag));
   }
 
   /**
@@ -1846,7 +1036,7 @@ export class Barkoder {
    * @param enabled - A boolean indicating whether to enable the detection of misshaped 1D barcodes.
    */
   setEnableMisshaped1DEnabled(enabled: boolean) {
-    this._dispatchCommand('setEnableMisshaped1DEnabled', [enabled]);
+    this._run((viewTag) => this._native().setEnableMisshaped1DEnabled(viewTag, bool(enabled)));
   }
 
   /**
@@ -1854,7 +1044,7 @@ export class Barkoder {
    * @param enabled - A boolean indicating whether to enable the barcode thumbnail on result.
    */
   setBarcodeThumbnailOnResultEnabled(enabled: boolean) {
-    this._dispatchCommand('setBarcodeThumbnailOnResultEnabled', [enabled]);
+    this._run((viewTag) => this._native().setBarcodeThumbnailOnResultEnabled(viewTag, bool(enabled)));
   }
 
   /**
@@ -1862,7 +1052,7 @@ export class Barkoder {
    * @param thresholdBetweenDuplicatesScans - The threshold between duplicate scans.
    */
   setThresholdBetweenDuplicatesScans(thresholdBetweenDuplicatesScans: number) {
-    this._dispatchCommand('setThresholdBetweenDuplicatesScans', [thresholdBetweenDuplicatesScans]);
+    this._run((viewTag) => this._native().setThresholdBetweenDuplicatesScans(viewTag, num(thresholdBetweenDuplicatesScans)));
   }
 
   /**
@@ -1870,24 +1060,71 @@ export class Barkoder {
    * @returns {Promise<number>} A promise that resolves with the threshold between duplicate scans.
    */
   getThresholdBetweenDuplicatesScans(): Promise<number> {
-    if (this.isAndroid()) {
-      let promisesMap = this._promisesMap;
-      let promiseRequestId = ++this._promiseRequestId;
+    return this._call((viewTag) => this._native().getThresholdBetweenDuplicatesScans(viewTag));
+  }
 
-      let promise = new Promise<number>((resolve, reject) => {
-        promisesMap.set(promiseRequestId, [resolve, reject]);
-      });
+  /**
+   * Sets how many times the same barcode must be detected before it is returned. Default value is 1.
+   * @param resultConfirmationCount - The number of detections required before a barcode is returned.
+   */
+  setResultConfirmationCount(resultConfirmationCount: number) {
+    this._run((viewTag) => this._native().setResultConfirmationCount(viewTag, num(resultConfirmationCount)));
+  }
 
-      this._dispatchCommand('getThresholdBetweenDuplicatesScans', [promiseRequestId]);
+  /**
+   * Retrieves how many times the same barcode must be detected before it is returned.
+   * @returns {Promise<number>} A promise that resolves with the number of detections required before a barcode is returned.
+   */
+  getResultConfirmationCount(): Promise<number> {
+    return this._call((viewTag) => this._native().getResultConfirmationCount(viewTag));
+  }
 
-      return promise;
-    } else if (this.isIos()) {
-      return NativeModules.BarkoderReactNativeViewManager.getThresholdBetweenDuplicatesScans(
-        findNodeHandle(this._barkoderViewRef.current)
-      );
-    } else {
-      throw new Error(OS_NOT_SUPPORTED);
-    }
+  /**
+   * Sets the time window (in milliseconds) in which the confirmation detections must occur. Default value is 3000.
+   * @param resultConfirmationTimeoutMs - The confirmation time window in milliseconds.
+   */
+  setResultConfirmationTimeoutMs(resultConfirmationTimeoutMs: number) {
+    this._run((viewTag) => this._native().setResultConfirmationTimeoutMs(viewTag, num(resultConfirmationTimeoutMs)));
+  }
+
+  /**
+   * Retrieves the time window (in milliseconds) in which the confirmation detections must occur.
+   * @returns {Promise<number>} A promise that resolves with the confirmation time window in milliseconds.
+   */
+  getResultConfirmationTimeoutMs(): Promise<number> {
+    return this._call((viewTag) => this._native().getResultConfirmationTimeoutMs(viewTag));
+  }
+
+  /**
+   * Sets the minimum time (in milliseconds) a barcode must stay in view before it is returned. Default value is 0.
+   * @param resultConfirmationMinDurationMs - The minimum confirmation duration in milliseconds.
+   */
+  setResultConfirmationMinDurationMs(resultConfirmationMinDurationMs: number) {
+    this._run((viewTag) => this._native().setResultConfirmationMinDurationMs(viewTag, num(resultConfirmationMinDurationMs)));
+  }
+
+  /**
+   * With result confirmation on: a barcode still being confirmed starts its confirmation over when another barcode is read and it hasn't been read for this many milliseconds. 0 turns it off (default).
+   * @param resetMs - The time in milliseconds.
+   */
+  setResultConfirmationResetOnNewBarcodeMs(resetMs: number) {
+    this._run((viewTag) => this._native().setResultConfirmationResetOnNewBarcodeMs(viewTag, num(resetMs)));
+  }
+
+  /**
+   * Retrieves the minimum time (in milliseconds) a barcode must stay in view before it is returned.
+   * @returns {Promise<number>} A promise that resolves with the minimum confirmation duration in milliseconds.
+   */
+  getResultConfirmationMinDurationMs(): Promise<number> {
+    return this._call((viewTag) => this._native().getResultConfirmationMinDurationMs(viewTag));
+  }
+
+  /**
+   * Retrieves the time (in milliseconds) after which a barcode still being confirmed starts its confirmation over when another barcode is read.
+   * @returns A promise that resolves with the time (in milliseconds) after which a barcode still being confirmed starts its confirmation over when another barcode is read.
+   */
+  getResultConfirmationResetOnNewBarcodeMs(): Promise<number> {
+    return this._call((viewTag) => this._native().getResultConfirmationResetOnNewBarcodeMs(viewTag));
   }
 
   /**
@@ -1895,24 +1132,7 @@ export class Barkoder {
    * @returns {Promise<boolean>} A promise that resolves with a boolean indicating whether the barcode thumbnail on result is enabled.
    */
   isBarcodeThumbnailOnResultEnabled(): Promise<boolean> {
-    if (this.isAndroid()) {
-      let promisesMap = this._promisesMap;
-      let promiseRequestId = ++this._promiseRequestId;
-
-      let promise = new Promise<boolean>((resolve, reject) => {
-        promisesMap.set(promiseRequestId, [resolve, reject]);
-      });
-
-      this._dispatchCommand('isBarcodeThumbnailOnResultEnabled', [promiseRequestId]);
-
-      return promise;
-    } else if (this.isIos()) {
-      return NativeModules.BarkoderReactNativeViewManager.isBarcodeThumbnailOnResultEnabled(
-        findNodeHandle(this._barkoderViewRef.current)
-      );
-    } else {
-      throw new Error(OS_NOT_SUPPORTED);
-    }
+    return this._call((viewTag) => this._native().isBarcodeThumbnailOnResultEnabled(viewTag));
   }
 
   /**
@@ -1920,24 +1140,7 @@ export class Barkoder {
    * @returns {Promise<number>} A promise that resolves with the caching duration (in milliseconds) for multi-code results.
    */
   getMulticodeCachingDuration(): Promise<number> {
-    if (this.isAndroid()) {
-      let promisesMap = this._promisesMap;
-      let promiseRequestId = ++this._promiseRequestId;
-
-      let promise = new Promise<number>((resolve, reject) => {
-        promisesMap.set(promiseRequestId, [resolve, reject]);
-      });
-
-      this._dispatchCommand('getMulticodeCachingDuration', [promiseRequestId]);
-
-      return promise;
-    } else if (this.isIos()) {
-      return NativeModules.BarkoderReactNativeViewManager.getMulticodeCachingDuration(
-        findNodeHandle(this._barkoderViewRef.current)
-      );
-    } else {
-      throw new Error(OS_NOT_SUPPORTED);
-    }
+    return this._call((viewTag) => this._native().getMulticodeCachingDuration(viewTag));
   }
 
   /**
@@ -1945,24 +1148,7 @@ export class Barkoder {
    * @returns {Promise<boolean>} A promise that resolves with a boolean indicating whether multi-code caching is enabled.
    */
   getMulticodeCachingEnabled(): Promise<boolean> {
-    if (this.isAndroid()) {
-      let promisesMap = this._promisesMap;
-      let promiseRequestId = ++this._promiseRequestId;
-
-      let promise = new Promise<boolean>((resolve, reject) => {
-        promisesMap.set(promiseRequestId, [resolve, reject]);
-      });
-
-      this._dispatchCommand('getMulticodeCachingEnabled', [promiseRequestId]);
-
-      return promise;
-    } else if (this.isIos()) {
-      return NativeModules.BarkoderReactNativeViewManager.getMulticodeCachingEnabled(
-        findNodeHandle(this._barkoderViewRef.current)
-      );
-    } else {
-      throw new Error(OS_NOT_SUPPORTED);
-    }
+    return this._call((viewTag) => this._native().getMulticodeCachingEnabled(viewTag));
   }
 
   /**
@@ -1970,24 +1156,7 @@ export class Barkoder {
    * @returns {Promise<boolean>} A promise that resolves with a boolean indicating whether VIN restrictions are enabled.
    */
   isVINRestrictionsEnabled(): Promise<boolean> {
-    if (this.isAndroid()) {
-      let promisesMap = this._promisesMap;
-      let promiseRequestId = ++this._promiseRequestId;
-
-      let promise = new Promise<boolean>((resolve, reject) => {
-        promisesMap.set(promiseRequestId, [resolve, reject]);
-      });
-
-      this._dispatchCommand('isVINRestrictionsEnabled', [promiseRequestId]);
-
-      return promise;
-    } else if (this.isIos()) {
-      return NativeModules.BarkoderReactNativeViewManager.isVINRestrictionsEnabled(
-        findNodeHandle(this._barkoderViewRef.current)
-      );
-    } else {
-      throw new Error(OS_NOT_SUPPORTED);
-    }
+    return this._call((viewTag) => this._native().isVINRestrictionsEnabled(viewTag));
   }
 
   /**
@@ -1995,7 +1164,7 @@ export class Barkoder {
    * @param enabled - A boolean indicating whether to enable VIN restrictions.
    */
   setEnableVINRestrictions(enabled: boolean) {
-    this._dispatchCommand('setEnableVINRestrictions', [enabled]);
+    this._run((viewTag) => this._native().setEnableVINRestrictions(viewTag, bool(enabled)));
   }
 
   /**
@@ -2003,7 +1172,7 @@ export class Barkoder {
  * @param enabled - A boolean indicating whether to enable the expansion for UPC-E barcodes.
  */
   setUPCEexpandToUPCA(enabled: boolean) {
-    this._dispatchCommand('setUPCEexpandToUPCA', [enabled]);
+    this._run((viewTag) => this._native().setUPCEexpandToUPCA(viewTag, bool(enabled)));
   }
 
   /**
@@ -2011,7 +1180,7 @@ export class Barkoder {
  * @param enabled - A boolean indicating whether to enable the expansion for UPC-E1 barcodes.
  */
   setUPCE1expandToUPCA(enabled: boolean) {
-    this._dispatchCommand('setUPCE1expandToUPCA', [enabled]);
+    this._run((viewTag) => this._native().setUPCE1expandToUPCA(viewTag, bool(enabled)));
   }
 
   /**
@@ -2019,24 +1188,7 @@ export class Barkoder {
  * @returns A promise that resolves with the scanning indicator line color in hexadecimal format.
  */
   getScanningIndicatorColorHex(): Promise<string> {
-    if (this.isAndroid()) {
-      let promisesMap = this._promisesMap;
-      let promiseRequestId = ++this._promiseRequestId;
-
-      let promise = new Promise<string>((resolve, reject) => {
-        promisesMap.set(promiseRequestId, [resolve, reject]);
-      });
-
-      this._dispatchCommand('getScanningIndicatorColorHex', [promiseRequestId]);
-
-      return promise;
-    } else if (this.isIos()) {
-      return NativeModules.BarkoderReactNativeViewManager.getScanningIndicatorColorHex(
-        findNodeHandle(this._barkoderViewRef.current)
-      );
-    } else {
-      throw new Error(OS_NOT_SUPPORTED);
-    }
+    return this._call((viewTag) => this._native().getScanningIndicatorColorHex(viewTag));
   }
 
   /**
@@ -2045,25 +1197,7 @@ export class Barkoder {
    * @returns A promise that resolves with a boolean indicating whether the color was successfully set.
    */
   setScanningIndicatorColor(hexColor: String): Promise<boolean> {
-    if (this.isAndroid()) {
-      let promisesMap = this._promisesMap;
-      let promiseRequestId = ++this._promiseRequestId;
-
-      let promise = new Promise<boolean>((resolve, reject) => {
-        promisesMap.set(promiseRequestId, [resolve, reject]);
-      });
-
-      this._dispatchCommand('setScanningIndicatorColor', [promiseRequestId, hexColor]);
-
-      return promise;
-    } else if (this.isIos()) {
-      return NativeModules.BarkoderReactNativeViewManager.setScanningIndicatorColor(
-        findNodeHandle(this._barkoderViewRef.current),
-        hexColor
-      );
-    } else {
-      throw new Error(OS_NOT_SUPPORTED);
-    }
+    return this._call((viewTag) => this._native().setScanningIndicatorColor(viewTag, str(hexColor)));
   }
 
   /**
@@ -2071,24 +1205,7 @@ export class Barkoder {
  * @returns A promise that resolves with the scanning indicator width.
  */
   getScanningIndicatorWidth(): Promise<number> {
-    if (this.isAndroid()) {
-      let promisesMap = this._promisesMap;
-      let promiseRequestId = ++this._promiseRequestId;
-
-      let promise = new Promise<number>((resolve, reject) => {
-        promisesMap.set(promiseRequestId, [resolve, reject]);
-      });
-
-      this._dispatchCommand('getScanningIndicatorWidth', [promiseRequestId]);
-
-      return promise;
-    } else if (this.isIos()) {
-      return NativeModules.BarkoderReactNativeViewManager.getScanningIndicatorWidth(
-        findNodeHandle(this._barkoderViewRef.current)
-      );
-    } else {
-      throw new Error(OS_NOT_SUPPORTED);
-    }
+    return this._call((viewTag) => this._native().getScanningIndicatorWidth(viewTag));
   }
 
   /**
@@ -2096,7 +1213,7 @@ export class Barkoder {
    * @param lineWidth - The width of the scanning indicator to set.
    */
   setScanningIndicatorWidth(lineWidth: number) {
-    this._dispatchCommand('setScanningIndicatorWidth', [lineWidth]);
+    this._run((viewTag) => this._native().setScanningIndicatorWidth(viewTag, num(lineWidth)));
   }
 
   /**
@@ -2104,24 +1221,7 @@ export class Barkoder {
 * @returns A promise that resolves the scanning indicator animaiton.
 */
   getScanningIndicatorAnimation(): Promise<number> {
-    if (this.isAndroid()) {
-      let promisesMap = this._promisesMap;
-      let promiseRequestId = ++this._promiseRequestId;
-
-      let promise = new Promise<number>((resolve, reject) => {
-        promisesMap.set(promiseRequestId, [resolve, reject]);
-      });
-
-      this._dispatchCommand('getScanningIndicatorAnimation', [promiseRequestId]);
-
-      return promise;
-    } else if (this.isIos()) {
-      return NativeModules.BarkoderReactNativeViewManager.getScanningIndicatorAnimation(
-        findNodeHandle(this._barkoderViewRef.current)
-      );
-    } else {
-      throw new Error(OS_NOT_SUPPORTED);
-    }
+    return this._call((viewTag) => this._native().getScanningIndicatorAnimation(viewTag));
   }
 
   /**
@@ -2129,7 +1229,7 @@ export class Barkoder {
    * @param animation - The animation of the scanning indicator to set.
    */
   setScanningIndicatorAnimation(animation: number) {
-    this._dispatchCommand('setScanningIndicatorAnimation', [animation]);
+    this._run((viewTag) => this._native().setScanningIndicatorAnimation(viewTag, num(animation)));
   }
 
   /**
@@ -2137,24 +1237,7 @@ export class Barkoder {
 * @returns A promise that resolves the scanning indicator always visible state.
 */
   isScanningIndicatorAlwaysVisible(): Promise<boolean> {
-    if (this.isAndroid()) {
-      let promisesMap = this._promisesMap;
-      let promiseRequestId = ++this._promiseRequestId;
-
-      let promise = new Promise<boolean>((resolve, reject) => {
-        promisesMap.set(promiseRequestId, [resolve, reject]);
-      });
-
-      this._dispatchCommand('isScanningIndicatorAlwaysVisible', [promiseRequestId]);
-
-      return promise;
-    } else if (this.isIos()) {
-      return NativeModules.BarkoderReactNativeViewManager.isScanningIndicatorAlwaysVisible(
-        findNodeHandle(this._barkoderViewRef.current)
-      );
-    } else {
-      throw new Error(OS_NOT_SUPPORTED);
-    }
+    return this._call((viewTag) => this._native().isScanningIndicatorAlwaysVisible(viewTag));
   }
 
   /**
@@ -2162,7 +1245,7 @@ export class Barkoder {
    * @param value - A boolean indicating whether the scanning indicator should always remain visible.
    */
   setScanningIndicatorAlwaysVisible(value: boolean) {
-    this._dispatchCommand('setScanningIndicatorAlwaysVisible', [value]);
+    this._run((viewTag) => this._native().setScanningIndicatorAlwaysVisible(viewTag, bool(value)));
   }
 
   /**
@@ -2171,15 +1254,23 @@ export class Barkoder {
  * @param int - int value
  */
   setCustomOption(string: String, int: number) {
-    this._dispatchCommand('setCustomOption', [string, int]);
+    this._run((viewTag) => this._native().setCustomOption(viewTag, str(string), num(int)));
   }
 
   /**
    * Sets the camera's exposure dynamically based on the provided intensity, cycling through predefined compensation values.
-   * @param intesnity - The integer value for the exposure intensity.
+   * @param intensity - The integer value for the exposure intensity.
    */
-  setDynamicExposure(intesnity: number) {
-    this._dispatchCommand('setDynamicExposure', [intesnity]);
+  setDynamicExposure(intensity: number) {
+    this._run((viewTag) => this._native().setDynamicExposure(viewTag, num(intensity)));
+  }
+
+  /**
+   * Cycles through the supplied exposure compensation values.
+   * @param values - Exposure compensation offsets, such as [-1, 0, 1]. An empty array stops cycling and resets compensation to zero.
+   */
+  setExposureCompensationSequence(values: number[]) {
+    this._run((viewTag) => this._native().setExposureCompensationSequence(viewTag, numbers(values)));
   }
 
   /**
@@ -2187,7 +1278,7 @@ export class Barkoder {
    * @param value - A boolean indicating whether the center of the viewfinder should be used.
    */
   setCentricFocusAndExposure(value: boolean) {
-    this._dispatchCommand('setCentricFocusAndExposure', [value]);
+    this._run((viewTag) => this._native().setCentricFocusAndExposure(viewTag, bool(value)));
   }
 
   /**
@@ -2195,7 +1286,7 @@ export class Barkoder {
    * @param value - The integer value if composite mode should be enabled.
    */
   setEnableComposite(value: number) {
-    this._dispatchCommand('setEnableComposite', [value]);
+    this._run((viewTag) => this._native().setEnableComposite(viewTag, num(value)));
   }
 
   /**
@@ -2203,7 +1294,7 @@ export class Barkoder {
    * @param value - A boolean indicating whether video stabilization should be enabled/disabled.
    */
   setVideoStabilization(value: boolean) {
-      this._dispatchCommand('setVideoStabilization', [value]);
+      this._run((viewTag) => this._native().setVideoStabilization(viewTag, bool(value)));
   }
 
   /**
@@ -2211,25 +1302,7 @@ export class Barkoder {
    * @param value - The value which camera should be used.
    */
   setCamera(value: number): Promise<boolean> {
-    if (this.isAndroid()) {
-      let promisesMap = this._promisesMap;
-      let promiseRequestId = ++this._promiseRequestId;
-
-      let promise = new Promise<boolean>((resolve, reject) => {
-        promisesMap.set(promiseRequestId, [resolve, reject]);
-      });
-
-      this._dispatchCommand('setCamera', [promiseRequestId, value]);
-
-      return promise;
-    } else if (this.isIos()) {
-      return NativeModules.BarkoderReactNativeViewManager.setCamera(
-        findNodeHandle(this._barkoderViewRef.current),
-        value
-      );
-    } else {
-      throw new Error(OS_NOT_SUPPORTED);
-    }
+    return this._call((viewTag) => this._native().setCamera(viewTag, num(value)));
   }
 
   /**
@@ -2237,7 +1310,7 @@ export class Barkoder {
    * @param value - `true` to show duplicates locations, `false` to hide them.
    */
   setShowDuplicatesLocations(value: boolean) {
-    this._dispatchCommand('setShowDuplicatesLocations', [value]);
+    this._run((viewTag) => this._native().setShowDuplicatesLocations(viewTag, bool(value)));
   }
 
   /**
@@ -2245,7 +1318,7 @@ export class Barkoder {
    * @param value - AR mode from BarkoderARMode enum.
    */
   setARMode(value: Barkoder.BarkoderARMode) {
-    this._dispatchCommand('setARMode', [value]);
+    this._run((viewTag) => this._native().setARMode(viewTag, num(value)));
   }
 
   /**
@@ -2253,7 +1326,7 @@ export class Barkoder {
    * @param value - Delay in milliseconds.
    */
   setARResultDisappearanceDelayMs(value: number) {
-    this._dispatchCommand('setARResultDisappearanceDelayMs', [value]);
+    this._run((viewTag) => this._native().setARResultDisappearanceDelayMs(viewTag, num(value)));
   }
 
   /**
@@ -2261,7 +1334,7 @@ export class Barkoder {
    * @param value - Numeric speed factor.
    */
   setARLocationTransitionSpeed(value: number) {
-    this._dispatchCommand('setARLocationTransitionSpeed', [value]);
+    this._run((viewTag) => this._native().setARLocationTransitionSpeed(viewTag, num(value)));
   }
 
   /**
@@ -2269,7 +1342,7 @@ export class Barkoder {
    * @param value - Overlay refresh mode.
    */
   setAROverlayRefresh(value: Barkoder.BarkoderAROverlayRefresh) {
-    this._dispatchCommand('setAROverlayRefresh', [value]);
+    this._run((viewTag) => this._native().setAROverlayRefresh(viewTag, num(value)));
   }
 
   /**
@@ -2278,25 +1351,7 @@ export class Barkoder {
    * @returns A promise resolving to a boolean indicating success.
    */
   setARSelectedLocationColor(hexColor: string): Promise<boolean> {
-    if (this.isAndroid()) {
-      const promisesMap = this._promisesMap;
-      const promiseRequestId = ++this._promiseRequestId;
-
-      const promise = new Promise<boolean>((resolve, reject) => {
-        promisesMap.set(promiseRequestId, [resolve, reject]);
-      });
-
-      this._dispatchCommand('setARSelectedLocationColor', [promiseRequestId, hexColor]);
-
-      return promise;
-    } else if (this.isIos()) {
-      return NativeModules.BarkoderReactNativeViewManager.setARSelectedLocationColor(
-        findNodeHandle(this._barkoderViewRef.current),
-        hexColor
-      );
-    } else {
-      throw new Error(OS_NOT_SUPPORTED);
-    }
+    return this._call((viewTag) => this._native().setARSelectedLocationColor(viewTag, str(hexColor)));
   }
 
   /**
@@ -2305,25 +1360,7 @@ export class Barkoder {
    * @returns A promise resolving to a boolean indicating success.
    */
   setARNonSelectedLocationColor(hexColor: string): Promise<boolean> {
-    if (this.isAndroid()) {
-      const promisesMap = this._promisesMap;
-      const promiseRequestId = ++this._promiseRequestId;
-
-      const promise = new Promise<boolean>((resolve, reject) => {
-        promisesMap.set(promiseRequestId, [resolve, reject]);
-      });
-
-      this._dispatchCommand('setARNonSelectedLocationColor', [promiseRequestId, hexColor]);
-
-      return promise;
-    } else if (this.isIos()) {
-      return NativeModules.BarkoderReactNativeViewManager.setARNonSelectedLocationColor(
-        findNodeHandle(this._barkoderViewRef.current),
-        hexColor
-      );
-    } else {
-      throw new Error(OS_NOT_SUPPORTED);
-    }
+    return this._call((viewTag) => this._native().setARNonSelectedLocationColor(viewTag, str(hexColor)));
   }
 
   /**
@@ -2331,7 +1368,7 @@ export class Barkoder {
    * @param value - Line width.
    */
   setARSelectedLocationLineWidth(value: number) {
-    this._dispatchCommand('setARSelectedLocationLineWidth', [value]);
+    this._run((viewTag) => this._native().setARSelectedLocationLineWidth(viewTag, num(value)));
   }
 
   /**
@@ -2339,7 +1376,7 @@ export class Barkoder {
    * @param value - Line width.
    */
   setARNonSelectedLocationLineWidth(value: number) {
-    this._dispatchCommand('setARNonSelectedLocationLineWidth', [value]);
+    this._run((viewTag) => this._native().setARNonSelectedLocationLineWidth(viewTag, num(value)));
   }
 
   /**
@@ -2347,7 +1384,7 @@ export class Barkoder {
    * @param value - Location overlay type.
    */
   setARLocationType(value: Barkoder.BarkoderARLocationType) {
-    this._dispatchCommand('setARLocationType', [value]);
+    this._run((viewTag) => this._native().setARLocationType(viewTag, num(value)));
   }
 
   /**
@@ -2355,7 +1392,7 @@ export class Barkoder {
    * @param enabled - `true` to enable double-tap freezing.
    */
   setARDoubleTapToFreezeEnabled(enabled: boolean) {
-    this._dispatchCommand('setARDoubleTapToFreezeEnabled', [enabled]);
+    this._run((viewTag) => this._native().setARDoubleTapToFreezeEnabled(viewTag, bool(enabled)));
   }
 
   /**
@@ -2363,7 +1400,7 @@ export class Barkoder {
    * @param enabled - A boolean indicating whether to enable image result.
    */
   setARImageResultEnabled(enabled: boolean) {
-    this._dispatchCommand('setARImageResultEnabled', [enabled]);
+    this._run((viewTag) => this._native().setARImageResultEnabled(viewTag, bool(enabled)));
   }
 
   /**
@@ -2371,7 +1408,7 @@ export class Barkoder {
    * @param enabled - A boolean indicating whether to enable barcode thumbnail on result.
    */
   setARBarcodeThumbnailOnResultEnabled(enabled: boolean) {
-    this._dispatchCommand('setARBarcodeThumbnailOnResultEnabled', [enabled]);
+    this._run((viewTag) => this._native().setARBarcodeThumbnailOnResultEnabled(viewTag, bool(enabled)));
   }
 
   /**
@@ -2379,7 +1416,7 @@ export class Barkoder {
    * @param value - Maximum number of results.
    */
   setARResultLimit(value: number) {
-    this._dispatchCommand('setARResultLimit', [value]);
+    this._run((viewTag) => this._native().setARResultLimit(viewTag, num(value)));
   }
 
   /**
@@ -2387,7 +1424,7 @@ export class Barkoder {
    * @param value - Boolean indicating whether to continue scanning.
    */
   setARContinueScanningOnLimit(value: boolean) {
-    this._dispatchCommand('setARContinueScanningOnLimit', [value]);
+    this._run((viewTag) => this._native().setARContinueScanningOnLimit(viewTag, bool(value)));
   }
 
   /**
@@ -2395,7 +1432,7 @@ export class Barkoder {
    * @param value - Boolean indicating whether to emit results only at session end.
    */
   setAREmitResultsAtSessionEndOnly(value: boolean) {
-    this._dispatchCommand('setAREmitResultsAtSessionEndOnly', [value]);
+    this._run((viewTag) => this._native().setAREmitResultsAtSessionEndOnly(viewTag, bool(value)));
   }
 
   /**
@@ -2405,7 +1442,7 @@ export class Barkoder {
    * @param value - Boolean indicating whether to return only matched results.
    */
   setARReturnOnlyMatchedResults(value: boolean) {
-    this._dispatchCommand('setARReturnOnlyMatchedResults', [value]);
+    this._run((viewTag) => this._native().setARReturnOnlyMatchedResults(viewTag, bool(value)));
   }
 
   /**
@@ -2415,7 +1452,7 @@ export class Barkoder {
    * @param value - Boolean indicating whether to display only matched results.
    */
   setARDisplayOnlyMatchedResults(value: boolean) {
-    this._dispatchCommand('setARDisplayOnlyMatchedResults', [value]);
+    this._run((viewTag) => this._native().setARDisplayOnlyMatchedResults(viewTag, bool(value)));
   }
 
   /**
@@ -2423,7 +1460,7 @@ export class Barkoder {
    * @param value - Header height.
    */
   setARHeaderHeight(value: number) {
-    this._dispatchCommand('setARHeaderHeight', [value]);
+    this._run((viewTag) => this._native().setARHeaderHeight(viewTag, num(value)));
   }
 
   /**
@@ -2431,7 +1468,7 @@ export class Barkoder {
    * @param value - Show mode for header (always, never, onSelected).
    */
   setARHeaderShowMode(value: Barkoder.BarkoderARHeaderShowMode) {
-    this._dispatchCommand('setARHeaderShowMode', [value]);
+    this._run((viewTag) => this._native().setARHeaderShowMode(viewTag, num(value)));
   }
 
   /**
@@ -2439,7 +1476,7 @@ export class Barkoder {
    * @param value - Maximum text height.
    */
   setARHeaderMaxTextHeight(value: number) {
-    this._dispatchCommand('setARHeaderMaxTextHeight', [value]);
+    this._run((viewTag) => this._native().setARHeaderMaxTextHeight(viewTag, num(value)));
   }
 
   /**
@@ -2447,7 +1484,7 @@ export class Barkoder {
    * @param value - Minimum text height.
    */
   setARHeaderMinTextHeight(value: number) {
-    this._dispatchCommand('setARHeaderMinTextHeight', [value]);
+    this._run((viewTag) => this._native().setARHeaderMinTextHeight(viewTag, num(value)));
   }
 
   /**
@@ -2456,25 +1493,7 @@ export class Barkoder {
    * @returns A promise resolving to a boolean indicating success.
    */
   setARHeaderTextColorSelected(hexColor: string): Promise<boolean> {
-    if (this.isAndroid()) {
-      const promisesMap = this._promisesMap;
-      const promiseRequestId = ++this._promiseRequestId;
-
-      const promise = new Promise<boolean>((resolve, reject) => {
-        promisesMap.set(promiseRequestId, [resolve, reject]);
-      });
-
-      this._dispatchCommand('setARHeaderTextColorSelected', [promiseRequestId, hexColor]);
-
-      return promise;
-    } else if (this.isIos()) {
-      return NativeModules.BarkoderReactNativeViewManager.setARHeaderTextColorSelected(
-        findNodeHandle(this._barkoderViewRef.current),
-        hexColor
-      );
-    } else {
-      throw new Error(OS_NOT_SUPPORTED);
-    }
+    return this._call((viewTag) => this._native().setARHeaderTextColorSelected(viewTag, str(hexColor)));
   }
 
   /**
@@ -2483,25 +1502,7 @@ export class Barkoder {
    * @returns A promise resolving to a boolean indicating success.
    */
   setARHeaderTextColorNonSelected(hexColor: string): Promise<boolean> {
-    if (this.isAndroid()) {
-      const promisesMap = this._promisesMap;
-      const promiseRequestId = ++this._promiseRequestId;
-
-      const promise = new Promise<boolean>((resolve, reject) => {
-        promisesMap.set(promiseRequestId, [resolve, reject]);
-      });
-
-      this._dispatchCommand('setARHeaderTextColorNonSelected', [promiseRequestId, hexColor]);
-
-      return promise;
-    } else if (this.isIos()) {
-      return NativeModules.BarkoderReactNativeViewManager.setARHeaderTextColorNonSelected(
-        findNodeHandle(this._barkoderViewRef.current),
-        hexColor
-      );
-    } else {
-      throw new Error(OS_NOT_SUPPORTED);
-    }
+    return this._call((viewTag) => this._native().setARHeaderTextColorNonSelected(viewTag, str(hexColor)));
   }
 
   /**
@@ -2509,7 +1510,7 @@ export class Barkoder {
    * @param value - Horizontal Margin.
    */
   setARHeaderHorizontalTextMargin(value: number) {
-    this._dispatchCommand('setARHeaderHorizontalTextMargin', [value]);
+    this._run((viewTag) => this._native().setARHeaderHorizontalTextMargin(viewTag, num(value)));
   }
 
   /**
@@ -2517,7 +1518,7 @@ export class Barkoder {
    * @param value - Vertical Margin.
    */
   setARHeaderVerticalTextMargin(value: number) {
-    this._dispatchCommand('setARHeaderVerticalTextMargin', [value]);
+    this._run((viewTag) => this._native().setARHeaderVerticalTextMargin(viewTag, num(value)));
   }
 
   /**
@@ -2525,7 +1526,7 @@ export class Barkoder {
    * @param value - Format string (e.g., "[barcode_text]").
    */
   setARHeaderTextFormat(value: string) {
-    this._dispatchCommand('setARHeaderTextFormat', [value]);
+    this._run((viewTag) => this._native().setARHeaderTextFormat(viewTag, str(value)));
   }
 
   /**
@@ -2553,18 +1554,7 @@ export class Barkoder {
     useCustomIcon: boolean,
     customIcon: string
   ) {
-    this._dispatchCommand('configureCloseButton', [
-      visible,
-      positionX,
-      positionY,
-      iconSize,
-      tintColor,
-      backgroundColor,
-      cornerRadius,
-      padding,
-      useCustomIcon,
-      customIcon,
-    ]);
+    this._run((viewTag) => this._native().configureCloseButton(viewTag, bool(visible), num(positionX), num(positionY), num(iconSize), str(tintColor), str(backgroundColor), num(cornerRadius), num(padding), bool(useCustomIcon), str(customIcon)));
   }
 
   /**
@@ -2594,19 +1584,7 @@ export class Barkoder {
     customIconFlashOn: string,
     customIconFlashOff: string
   ) {
-    this._dispatchCommand('configureFlashButton', [
-      visible,
-      positionX,
-      positionY,
-      iconSize,
-      tintColor,
-      backgroundColor,
-      cornerRadius,
-      padding,
-      useCustomIcon,
-      customIconFlashOn,
-      customIconFlashOff,
-    ]);
+    this._run((viewTag) => this._native().configureFlashButton(viewTag, bool(visible), num(positionX), num(positionY), num(iconSize), str(tintColor), str(backgroundColor), num(cornerRadius), num(padding), bool(useCustomIcon), str(customIconFlashOn), str(customIconFlashOff)));
   }
 
   /**
@@ -2640,35 +1618,21 @@ export class Barkoder {
     zoomedInFactor: number,
     zoomedOutFactor: number
   ) {
-    this._dispatchCommand('configureZoomButton', [
-      visible,
-      positionX,
-      positionY,
-      iconSize,
-      tintColor,
-      backgroundColor,
-      cornerRadius,
-      padding,
-      useCustomIcon,
-      customIconZoomedIn,
-      customIconZoomedOut,
-      zoomedInFactor,
-      zoomedOutFactor,
-    ]);
+    this._run((viewTag) => this._native().configureZoomButton(viewTag, bool(visible), num(positionX), num(positionY), num(iconSize), str(tintColor), str(backgroundColor), num(cornerRadius), num(padding), bool(useCustomIcon), str(customIconZoomedIn), str(customIconZoomedOut), num(zoomedInFactor), num(zoomedOutFactor)));
   }
 
   /**
    * Selects all barcodes that are currently visible in AR mode.
    */
   selectVisibleBarcodes() {
-      this._dispatchCommand('selectVisibleBarcodes', []);
+      this._run((viewTag) => this._native().selectVisibleBarcodes(viewTag));
     }
 
   /**
    * Clears the current AR result cache and removes all rendered AR barcode overlays without stopping the camera, ending the scanning session, or emitting results.
    */
   resetARCache() {
-      this._dispatchCommand('resetARCache', []);
+      this._run((viewTag) => this._native().resetARCache(viewTag));
     }
 
   /**
@@ -2676,45 +1640,16 @@ export class Barkoder {
    * @returns A promise that resolves with a boolean indicating if duplicates are shown.
    */
   getShowDuplicatesLocations(): Promise<boolean> {
-      if (this.isAndroid()) {
-        const promiseRequestId = ++this._promiseRequestId;
-        const promise = new Promise<boolean>((resolve, reject) => {
-          this._promisesMap.set(promiseRequestId, [resolve, reject]);
-        });
-        this._dispatchCommand('getShowDuplicatesLocations', [promiseRequestId]);
-        return promise;
-      } else if (this.isIos()) {
-        return NativeModules.BarkoderReactNativeViewManager.getShowDuplicatesLocations(
-          findNodeHandle(this._barkoderViewRef.current)
-        );
-      } else {
-        throw new Error(OS_NOT_SUPPORTED);
-      }
+      return this._call((viewTag) => this._native().getShowDuplicatesLocations(viewTag));
     }
 
   /**
    * Retrieves the current AR mode used for barcode scanning.
    * @returns A promise that resolves with the current AR mode.
    */
+  // Typed as before (any), so code that stored the value in another type still compiles
   getARMode(): Promise<any> {
-    if (this.isAndroid()) {
-      let promisesMap = this._promisesMap;
-      let promiseRequestId = ++this._promiseRequestId;
-
-      let promise = new Promise<any>((resolve, reject) => {
-        promisesMap.set(promiseRequestId, [resolve, reject]);
-      });
-
-      this._dispatchCommand('getARMode', [promiseRequestId]);
-
-      return promise;
-    } else if (this.isIos()) {
-      return NativeModules.BarkoderReactNativeViewManager.getARMode(
-        findNodeHandle(this._barkoderViewRef.current)
-      );
-    } else {
-      throw new Error(OS_NOT_SUPPORTED);
-    }
+    return this._call((viewTag) => this._native().getARMode(viewTag));
   }
   
   /**
@@ -2722,20 +1657,7 @@ export class Barkoder {
    * @returns A promise that resolves with the disappearance delay in milliseconds.
    */
   getARResultDisappearanceDelayMs(): Promise<number> {
-    if (this.isAndroid()) {
-      const promiseRequestId = ++this._promiseRequestId;
-      const promise = new Promise<number>((resolve, reject) => {
-        this._promisesMap.set(promiseRequestId, [resolve, reject]);
-      });
-      this._dispatchCommand('getARResultDisappearanceDelayMs', [promiseRequestId]);
-      return promise;
-    } else if (this.isIos()) {
-      return NativeModules.BarkoderReactNativeViewManager.getARResultDisappearanceDelayMs(
-        findNodeHandle(this._barkoderViewRef.current)
-      );
-    } else {
-      throw new Error(OS_NOT_SUPPORTED);
-    }
+    return this._call((viewTag) => this._native().getARResultDisappearanceDelayMs(viewTag));
   }
 
   /**
@@ -2743,20 +1665,7 @@ export class Barkoder {
    * @returns A promise that resolves with the transition speed value.
    */
   getARLocationTransitionSpeed(): Promise<number> {
-    if (this.isAndroid()) {
-      const promiseRequestId = ++this._promiseRequestId;
-      const promise = new Promise<number>((resolve, reject) => {
-        this._promisesMap.set(promiseRequestId, [resolve, reject]);
-      });
-      this._dispatchCommand('getARLocationTransitionSpeed', [promiseRequestId]);
-      return promise;
-    } else if (this.isIos()) {
-      return NativeModules.BarkoderReactNativeViewManager.getARLocationTransitionSpeed(
-        findNodeHandle(this._barkoderViewRef.current)
-      );
-    } else {
-      throw new Error(OS_NOT_SUPPORTED);
-    }
+    return this._call((viewTag) => this._native().getARLocationTransitionSpeed(viewTag));
   }
 
   /**
@@ -2764,20 +1673,7 @@ export class Barkoder {
    * @returns A promise that resolves with the AR overlay refresh mode.
    */
   getAROverlayRefresh(): Promise<Barkoder.BarkoderAROverlayRefresh> {
-    if (this.isAndroid()) {
-      const promiseRequestId = ++this._promiseRequestId;
-      const promise = new Promise<Barkoder.BarkoderAROverlayRefresh>((resolve, reject) => {
-        this._promisesMap.set(promiseRequestId, [resolve, reject]);
-      });
-      this._dispatchCommand('getAROverlayRefresh', [promiseRequestId]);
-      return promise;
-    } else if (this.isIos()) {
-      return NativeModules.BarkoderReactNativeViewManager.getAROverlayRefresh(
-        findNodeHandle(this._barkoderViewRef.current)
-      );
-    } else {
-      throw new Error(OS_NOT_SUPPORTED);
-    }
+    return this._call((viewTag) => this._native().getAROverlayRefresh(viewTag));
   }
 
   /**
@@ -2785,20 +1681,7 @@ export class Barkoder {
    * @returns A promise that resolves with a hex color string.
    */
   getARSelectedLocationColor(): Promise<string> {
-    if (this.isAndroid()) {
-      const promiseRequestId = ++this._promiseRequestId;
-      const promise = new Promise<string>((resolve, reject) => {
-        this._promisesMap.set(promiseRequestId, [resolve, reject]);
-      });
-      this._dispatchCommand('getARSelectedLocationColor', [promiseRequestId]);
-      return promise;
-    } else if (this.isIos()) {
-      return NativeModules.BarkoderReactNativeViewManager.getARSelectedLocationColor(
-        findNodeHandle(this._barkoderViewRef.current)
-      );
-    } else {
-      throw new Error(OS_NOT_SUPPORTED);
-    }
+    return this._call((viewTag) => this._native().getARSelectedLocationColor(viewTag));
   }
 
   /**
@@ -2806,20 +1689,7 @@ export class Barkoder {
    * @returns A promise that resolves with a hex color string.
    */
   getARNonSelectedLocationColor(): Promise<string> {
-    if (this.isAndroid()) {
-      const promiseRequestId = ++this._promiseRequestId;
-      const promise = new Promise<string>((resolve, reject) => {
-        this._promisesMap.set(promiseRequestId, [resolve, reject]);
-      });
-      this._dispatchCommand('getARNonSelectedLocationColor', [promiseRequestId]);
-      return promise;
-    } else if (this.isIos()) {
-      return NativeModules.BarkoderReactNativeViewManager.getARNonSelectedLocationColor(
-        findNodeHandle(this._barkoderViewRef.current)
-      );
-    } else {
-      throw new Error(OS_NOT_SUPPORTED);
-    }
+    return this._call((viewTag) => this._native().getARNonSelectedLocationColor(viewTag));
   }
 
   /**
@@ -2827,20 +1697,7 @@ export class Barkoder {
    * @returns A promise that resolves with the selected overlay line width.
    */
   getARSelectedLocationLineWidth(): Promise<number> {
-    if (this.isAndroid()) {
-      const promiseRequestId = ++this._promiseRequestId;
-      const promise = new Promise<number>((resolve, reject) => {
-        this._promisesMap.set(promiseRequestId, [resolve, reject]);
-      });
-      this._dispatchCommand('getARSelectedLocationLineWidth', [promiseRequestId]);
-      return promise;
-    } else if (this.isIos()) {
-      return NativeModules.BarkoderReactNativeViewManager.getARSelectedLocationLineWidth(
-        findNodeHandle(this._barkoderViewRef.current)
-      );
-    } else {
-      throw new Error(OS_NOT_SUPPORTED);
-    }
+    return this._call((viewTag) => this._native().getARSelectedLocationLineWidth(viewTag));
   }
 
   /**
@@ -2848,20 +1705,7 @@ export class Barkoder {
    * @returns A promise that resolves with the non-selected overlay line width.
    */
   getARNonSelectedLocationLineWidth(): Promise<number> {
-    if (this.isAndroid()) {
-      const promiseRequestId = ++this._promiseRequestId;
-      const promise = new Promise<number>((resolve, reject) => {
-        this._promisesMap.set(promiseRequestId, [resolve, reject]);
-      });
-      this._dispatchCommand('getARNonSelectedLocationLineWidth', [promiseRequestId]);
-      return promise;
-    } else if (this.isIos()) {
-      return NativeModules.BarkoderReactNativeViewManager.getARNonSelectedLocationLineWidth(
-        findNodeHandle(this._barkoderViewRef.current)
-      );
-    } else {
-      throw new Error(OS_NOT_SUPPORTED);
-    }
+    return this._call((viewTag) => this._native().getARNonSelectedLocationLineWidth(viewTag));
   }
 
   /**
@@ -2869,20 +1713,7 @@ export class Barkoder {
    * @returns A promise that resolves with the overlay style.
    */
   getARLocationType(): Promise<Barkoder.BarkoderARLocationType> {
-    if (this.isAndroid()) {
-      const promiseRequestId = ++this._promiseRequestId;
-      const promise = new Promise<Barkoder.BarkoderARLocationType>((resolve, reject) => {
-        this._promisesMap.set(promiseRequestId, [resolve, reject]);
-      });
-      this._dispatchCommand('getARLocationType', [promiseRequestId]);
-      return promise;
-    } else if (this.isIos()) {
-      return NativeModules.BarkoderReactNativeViewManager.getARLocationType(
-        findNodeHandle(this._barkoderViewRef.current)
-      );
-    } else {
-      throw new Error(OS_NOT_SUPPORTED);
-    }
+    return this._call((viewTag) => this._native().getARLocationType(viewTag));
   }
 
   /**
@@ -2890,20 +1721,7 @@ export class Barkoder {
    * @returns A promise that resolves with a boolean indicating if the feature is enabled.
    */
   isARDoubleTapToFreezeEnabled(): Promise<boolean> {
-    if (this.isAndroid()) {
-      const promiseRequestId = ++this._promiseRequestId;
-      const promise = new Promise<boolean>((resolve, reject) => {
-        this._promisesMap.set(promiseRequestId, [resolve, reject]);
-      });
-      this._dispatchCommand('isARDoubleTapToFreezeEnabled', [promiseRequestId]);
-      return promise;
-    } else if (this.isIos()) {
-      return NativeModules.BarkoderReactNativeViewManager.isARDoubleTapToFreezeEnabled(
-        findNodeHandle(this._barkoderViewRef.current)
-      );
-    } else {
-      throw new Error(OS_NOT_SUPPORTED);
-    }
+    return this._call((viewTag) => this._native().isARDoubleTapToFreezeEnabled(viewTag));
   }
 
   /**
@@ -2911,20 +1729,7 @@ export class Barkoder {
    * @returns A promise that resolves with a boolean indicating if the feature is enabled.
    */
   isARImageResultEnabled(): Promise<boolean> {
-    if (this.isAndroid()) {
-      const promiseRequestId = ++this._promiseRequestId;
-      const promise = new Promise<boolean>((resolve, reject) => {
-        this._promisesMap.set(promiseRequestId, [resolve, reject]);
-      });
-      this._dispatchCommand('isARImageResultEnabled', [promiseRequestId]);
-      return promise;
-      } else if (this.isIos()) {
-        return NativeModules.BarkoderReactNativeViewManager.isARImageResultEnabled(
-        findNodeHandle(this._barkoderViewRef.current)
-      );
-    } else {
-       throw new Error(OS_NOT_SUPPORTED);
-    }
+    return this._call((viewTag) => this._native().isARImageResultEnabled(viewTag));
   }
 
   /**
@@ -2932,20 +1737,7 @@ export class Barkoder {
    * @returns A promise that resolves with a boolean indicating if the feature is enabled.
    */
   isARBarcodeThumbnailOnResultEnabled(): Promise<boolean> {
-    if (this.isAndroid()) {
-      const promiseRequestId = ++this._promiseRequestId;
-      const promise = new Promise<boolean>((resolve, reject) => {
-        this._promisesMap.set(promiseRequestId, [resolve, reject]);
-      });
-      this._dispatchCommand('isARBarcodeThumbnailOnResultEnabled', [promiseRequestId]);
-      return promise;
-    } else if (this.isIos()) {
-      return NativeModules.BarkoderReactNativeViewManager.isARBarcodeThumbnailOnResultEnabled(
-        findNodeHandle(this._barkoderViewRef.current)
-      );
-    } else {
-      throw new Error(OS_NOT_SUPPORTED);
-    }
+    return this._call((viewTag) => this._native().isARBarcodeThumbnailOnResultEnabled(viewTag));
   }
 
   /**
@@ -2953,20 +1745,7 @@ export class Barkoder {
    * @returns A promise resolving to the maximum result limit.
    */
   getARResultLimit(): Promise<number> {
-    if (this.isAndroid()) {
-      const promiseRequestId = ++this._promiseRequestId;
-      const promise = new Promise<number>((resolve, reject) => {
-        this._promisesMap.set(promiseRequestId, [resolve, reject]);
-      });
-      this._dispatchCommand('getARResultLimit', [promiseRequestId]);
-      return promise;
-    } else if (this.isIos()) {
-      return NativeModules.BarkoderReactNativeViewManager.getARResultLimit(
-        findNodeHandle(this._barkoderViewRef.current)
-      );
-    } else {
-      throw new Error(OS_NOT_SUPPORTED);
-    }
+    return this._call((viewTag) => this._native().getARResultLimit(viewTag));
   }
   
   /**
@@ -2974,20 +1753,7 @@ export class Barkoder {
    * @returns A promise resolving to a boolean indicating if continue scanning is enabled.
    */
   getARContinueScanningOnLimit(): Promise<boolean> {
-    if (this.isAndroid()) {
-      const promiseRequestId = ++this._promiseRequestId;
-      const promise = new Promise<boolean>((resolve, reject) => {
-        this._promisesMap.set(promiseRequestId, [resolve, reject]);
-      });
-      this._dispatchCommand('getARContinueScanningOnLimit', [promiseRequestId]);
-      return promise;
-    } else if (this.isIos()) {
-      return NativeModules.BarkoderReactNativeViewManager.getARContinueScanningOnLimit(
-        findNodeHandle(this._barkoderViewRef.current)
-      );
-    } else {
-      throw new Error(OS_NOT_SUPPORTED);
-    }
+    return this._call((viewTag) => this._native().getARContinueScanningOnLimit(viewTag));
   }
   
   /**
@@ -2995,20 +1761,7 @@ export class Barkoder {
    * @returns A promise resolving to a boolean indicating if results emit only at session end.
    */
   getAREmitResultsAtSessionEndOnly(): Promise<boolean> {
-    if (this.isAndroid()) {
-      const promiseRequestId = ++this._promiseRequestId;
-      const promise = new Promise<boolean>((resolve, reject) => {
-        this._promisesMap.set(promiseRequestId, [resolve, reject]);
-      });
-      this._dispatchCommand('getAREmitResultsAtSessionEndOnly', [promiseRequestId]);
-      return promise;
-    } else if (this.isIos()) {
-      return NativeModules.BarkoderReactNativeViewManager.getAREmitResultsAtSessionEndOnly(
-        findNodeHandle(this._barkoderViewRef.current)
-      );
-    } else {
-      throw new Error(OS_NOT_SUPPORTED);
-    }
+    return this._call((viewTag) => this._native().getAREmitResultsAtSessionEndOnly(viewTag));
   }
 
   /**
@@ -3016,20 +1769,7 @@ export class Barkoder {
    * @returns A promise resolving to a boolean indicating if only matched results are returned.
    */
   getARReturnOnlyMatchedResults(): Promise<boolean> {
-    if (this.isAndroid()) {
-      const promiseRequestId = ++this._promiseRequestId;
-      const promise = new Promise<boolean>((resolve, reject) => {
-        this._promisesMap.set(promiseRequestId, [resolve, reject]);
-      });
-      this._dispatchCommand('getARReturnOnlyMatchedResults', [promiseRequestId]);
-      return promise;
-    } else if (this.isIos()) {
-      return NativeModules.BarkoderReactNativeViewManager.getARReturnOnlyMatchedResults(
-        findNodeHandle(this._barkoderViewRef.current)
-      );
-    } else {
-      throw new Error(OS_NOT_SUPPORTED);
-    }
+    return this._call((viewTag) => this._native().getARReturnOnlyMatchedResults(viewTag));
   }
 
   /**
@@ -3037,20 +1777,7 @@ export class Barkoder {
    * @returns A promise resolving to a boolean indicating if only matched results are displayed.
    */
   getARDisplayOnlyMatchedResults(): Promise<boolean> {
-    if (this.isAndroid()) {
-      const promiseRequestId = ++this._promiseRequestId;
-      const promise = new Promise<boolean>((resolve, reject) => {
-        this._promisesMap.set(promiseRequestId, [resolve, reject]);
-      });
-      this._dispatchCommand('getARDisplayOnlyMatchedResults', [promiseRequestId]);
-      return promise;
-    } else if (this.isIos()) {
-      return NativeModules.BarkoderReactNativeViewManager.getARDisplayOnlyMatchedResults(
-        findNodeHandle(this._barkoderViewRef.current)
-      );
-    } else {
-      throw new Error(OS_NOT_SUPPORTED);
-    }
+    return this._call((viewTag) => this._native().getARDisplayOnlyMatchedResults(viewTag));
   }
   
   /**
@@ -3058,20 +1785,7 @@ export class Barkoder {
    * @returns A promise that resolves with the header height.
    */
   getARHeaderHeight(): Promise<number> {
-    if (this.isAndroid()) {
-      const promiseRequestId = ++this._promiseRequestId;
-      const promise = new Promise<number>((resolve, reject) => {
-        this._promisesMap.set(promiseRequestId, [resolve, reject]);
-      });
-      this._dispatchCommand('getARHeaderHeight', [promiseRequestId]);
-      return promise;
-    } else if (this.isIos()) {
-      return NativeModules.BarkoderReactNativeViewManager.getARHeaderHeight(
-        findNodeHandle(this._barkoderViewRef.current)
-      );
-    } else {
-      throw new Error(OS_NOT_SUPPORTED);
-    }
+    return this._call((viewTag) => this._native().getARHeaderHeight(viewTag));
   }
 
   /**
@@ -3079,20 +1793,7 @@ export class Barkoder {
    * @returns A promise that resolves with the header show mode.
    */
   getARHeaderShowMode(): Promise<Barkoder.BarkoderARHeaderShowMode> {
-    if (this.isAndroid()) {
-      const promiseRequestId = ++this._promiseRequestId;
-      const promise = new Promise<Barkoder.BarkoderARHeaderShowMode>((resolve, reject) => {
-        this._promisesMap.set(promiseRequestId, [resolve, reject]);
-      });
-      this._dispatchCommand('getARHeaderShowMode', [promiseRequestId]);
-      return promise;
-    } else if (this.isIos()) {
-      return NativeModules.BarkoderReactNativeViewManager.getARHeaderShowMode(
-        findNodeHandle(this._barkoderViewRef.current)
-      );
-    } else {
-      throw new Error(OS_NOT_SUPPORTED);
-    }
+    return this._call((viewTag) => this._native().getARHeaderShowMode(viewTag));
   }
 
   /**
@@ -3100,20 +1801,7 @@ export class Barkoder {
    * @returns A promise that resolves with the maximum text height.
    */
   getARHeaderMaxTextHeight(): Promise<number> {
-    if (this.isAndroid()) {
-      const promiseRequestId = ++this._promiseRequestId;
-      const promise = new Promise<number>((resolve, reject) => {
-        this._promisesMap.set(promiseRequestId, [resolve, reject]);
-      });
-      this._dispatchCommand('getARHeaderMaxTextHeight', [promiseRequestId]);
-      return promise;
-    } else if (this.isIos()) {
-      return NativeModules.BarkoderReactNativeViewManager.getARHeaderMaxTextHeight(
-        findNodeHandle(this._barkoderViewRef.current)
-      );
-    } else {
-      throw new Error(OS_NOT_SUPPORTED);
-    }
+    return this._call((viewTag) => this._native().getARHeaderMaxTextHeight(viewTag));
   }
 
   /**
@@ -3121,20 +1809,7 @@ export class Barkoder {
    * @returns A promise that resolves with the minimum text height.
    */
   getARHeaderMinTextHeight(): Promise<number> {
-    if (this.isAndroid()) {
-      const promiseRequestId = ++this._promiseRequestId;
-      const promise = new Promise<number>((resolve, reject) => {
-        this._promisesMap.set(promiseRequestId, [resolve, reject]);
-      });
-      this._dispatchCommand('getARHeaderMinTextHeight', [promiseRequestId]);
-      return promise;
-    } else if (this.isIos()) {
-      return NativeModules.BarkoderReactNativeViewManager.getARHeaderMinTextHeight(
-        findNodeHandle(this._barkoderViewRef.current)
-      );
-    } else {
-      throw new Error(OS_NOT_SUPPORTED);
-    }
+    return this._call((viewTag) => this._native().getARHeaderMinTextHeight(viewTag));
   }
 
   /**
@@ -3142,20 +1817,7 @@ export class Barkoder {
    * @returns A promise that resolves with the hex color string.
    */
   getARHeaderTextColorSelected(): Promise<string> {
-    if (this.isAndroid()) {
-      const promiseRequestId = ++this._promiseRequestId;
-      const promise = new Promise<string>((resolve, reject) => {
-        this._promisesMap.set(promiseRequestId, [resolve, reject]);
-      });
-      this._dispatchCommand('getARHeaderTextColorSelected', [promiseRequestId]);
-      return promise;
-    } else if (this.isIos()) {
-      return NativeModules.BarkoderReactNativeViewManager.getARHeaderTextColorSelected(
-        findNodeHandle(this._barkoderViewRef.current)
-      );
-    } else {
-      throw new Error(OS_NOT_SUPPORTED);
-    }
+    return this._call((viewTag) => this._native().getARHeaderTextColorSelected(viewTag));
   }
 
   /**
@@ -3163,20 +1825,7 @@ export class Barkoder {
    * @returns A promise that resolves with the hex color string.
    */
   getARHeaderTextColorNonSelected(): Promise<string> {
-    if (this.isAndroid()) {
-      const promiseRequestId = ++this._promiseRequestId;
-      const promise = new Promise<string>((resolve, reject) => {
-        this._promisesMap.set(promiseRequestId, [resolve, reject]);
-      });
-      this._dispatchCommand('getARHeaderTextColorNonSelected', [promiseRequestId]);
-      return promise;
-    } else if (this.isIos()) {
-      return NativeModules.BarkoderReactNativeViewManager.getARHeaderTextColorNonSelected(
-        findNodeHandle(this._barkoderViewRef.current)
-      );
-    } else {
-      throw new Error(OS_NOT_SUPPORTED);
-    }
+    return this._call((viewTag) => this._native().getARHeaderTextColorNonSelected(viewTag));
   }
 
   /**
@@ -3184,20 +1833,7 @@ export class Barkoder {
    * @returns A promise that resolves with the horizontal margin value.
    */
   getARHeaderHorizontalTextMargin(): Promise<number> {
-    if (this.isAndroid()) {
-      const promiseRequestId = ++this._promiseRequestId;
-      const promise = new Promise<number>((resolve, reject) => {
-        this._promisesMap.set(promiseRequestId, [resolve, reject]);
-      });
-      this._dispatchCommand('getARHeaderHorizontalTextMargin', [promiseRequestId]);
-      return promise;
-    } else if (this.isIos()) {
-      return NativeModules.BarkoderReactNativeViewManager.getARHeaderHorizontalTextMargin(
-        findNodeHandle(this._barkoderViewRef.current)
-      );
-    } else {
-      throw new Error(OS_NOT_SUPPORTED);
-    }
+    return this._call((viewTag) => this._native().getARHeaderHorizontalTextMargin(viewTag));
   }
 
   /**
@@ -3205,20 +1841,7 @@ export class Barkoder {
    * @returns A promise that resolves with the vertical margin value.
    */
   getARHeaderVerticalTextMargin(): Promise<number> {
-    if (this.isAndroid()) {
-      const promiseRequestId = ++this._promiseRequestId;
-      const promise = new Promise<number>((resolve, reject) => {
-        this._promisesMap.set(promiseRequestId, [resolve, reject]);
-      });
-      this._dispatchCommand('getARHeaderVerticalTextMargin', [promiseRequestId]);
-      return promise;
-    } else if (this.isIos()) {
-      return NativeModules.BarkoderReactNativeViewManager.getARHeaderVerticalTextMargin(
-        findNodeHandle(this._barkoderViewRef.current)
-      );
-    } else {
-      throw new Error(OS_NOT_SUPPORTED);
-    }
+    return this._call((viewTag) => this._native().getARHeaderVerticalTextMargin(viewTag));
   }
 
   /**
@@ -3226,20 +1849,7 @@ export class Barkoder {
    * @returns A promise that resolves with the header text format string.
    */
   getARHeaderTextFormat(): Promise<string> {
-    if (this.isAndroid()) {
-      const promiseRequestId = ++this._promiseRequestId;
-      const promise = new Promise<string>((resolve, reject) => {
-        this._promisesMap.set(promiseRequestId, [resolve, reject]);
-      });
-      this._dispatchCommand('getARHeaderTextFormat', [promiseRequestId]);
-      return promise;
-    } else if (this.isIos()) {
-      return NativeModules.BarkoderReactNativeViewManager.getARHeaderTextFormat(
-        findNodeHandle(this._barkoderViewRef.current)
-      );
-    } else {
-      throw new Error(OS_NOT_SUPPORTED);
-    }
+    return this._call((viewTag) => this._native().getARHeaderTextFormat(viewTag));
   }
 
   /**
@@ -3247,24 +1857,7 @@ export class Barkoder {
   * @returns A promise that resolves with the power saving mode level.
   */
   getPowerSavingMode(): Promise<number> {
-    if (this.isAndroid()) {
-      let promisesMap = this._promisesMap;
-      let promiseRequestId = ++this._promiseRequestId;
-
-      let promise = new Promise<number>((resolve, reject) => {
-        promisesMap.set(promiseRequestId, [resolve, reject]);
-      });
-
-      this._dispatchCommand('getPowerSavingMode', [promiseRequestId]);
-
-      return promise;
-    } else if (this.isIos()) {
-      return NativeModules.BarkoderReactNativeViewManager.getPowerSavingMode(
-        findNodeHandle(this._barkoderViewRef.current)
-      );
-    } else {
-      throw new Error(OS_NOT_SUPPORTED);
-    }
+    return this._call((viewTag) => this._native().getPowerSavingMode(viewTag));
   }
 
   /**
@@ -3272,7 +1865,7 @@ export class Barkoder {
   * @param powerSavingMode - The power saving mode level to set.
   */
   setPowerSavingMode(powerSavingMode: number) {
-    this._dispatchCommand('setPowerSavingMode', [powerSavingMode]);
+    this._run((viewTag) => this._native().setPowerSavingMode(viewTag, num(powerSavingMode)));
   }
 
   /**
@@ -3280,32 +1873,11 @@ export class Barkoder {
   * @returns A promise that resolves with the Device ID.
   */
   getDeviceId(): Promise<string> {
-    if (this.isAndroid()) {
-      const promiseRequestId = ++this._promiseRequestId;
-      const promise = new Promise<string>((resolve, reject) => {
-        this._promisesMap.set(promiseRequestId, [resolve, reject]);
-      });
-      this._dispatchCommand('getDeviceId', [promiseRequestId]);
-      return promise;
-    } else if (this.isIos()) {
-      return NativeModules.BarkoderReactNativeViewManager.getDeviceId(
-        findNodeHandle(this._barkoderViewRef.current)
-      );
-    } else {
-      throw new Error(OS_NOT_SUPPORTED);
-    }
+    return this._call((viewTag) => this._native().getDeviceId(viewTag));
   }
 
   showLogMessages(show: boolean) {
-    this._dispatchCommand('showLogMessages', [show]);
-  }
-
-  private isIos(): boolean {
-    return Platform.OS === 'ios';
-  }
-
-  private isAndroid(): boolean {
-    return Platform.OS === 'android';
+    this._run((viewTag) => this._native().showLogMessages(viewTag, bool(show)));
   }
 }
 
@@ -3457,6 +2029,12 @@ export namespace Barkoder {
     powerSavingMode?: number;
     beepOnSuccessEnabled?: boolean;
     vibrateOnSuccessEnabled?: boolean;
+    thresholdBetweenDuplicatesScans?: number;
+    showDuplicatesLocations?: boolean;
+    resultConfirmationCount?: number;
+    resultConfirmationTimeoutMs?: number;
+    resultConfirmationMinDurationMs?: number;
+    resultConfirmationResetOnNewBarcodeMs?: number;
     decoder?: DekoderConfig;
     arConfig?: BarkoderARConfig;
 
@@ -3487,6 +2065,12 @@ export namespace Barkoder {
         "powerSavingMode": this.powerSavingMode,
         "beepOnSuccessEnabled": this.beepOnSuccessEnabled,
         "vibrateOnSuccessEnabled": this.vibrateOnSuccessEnabled,
+        "thresholdBetweenDuplicatesScans": this.thresholdBetweenDuplicatesScans,
+        "showDuplicatesLocations": this.showDuplicatesLocations,
+        "resultConfirmationCount": this.resultConfirmationCount,
+        "resultConfirmationTimeoutMs": this.resultConfirmationTimeoutMs,
+        "resultConfirmationMinDurationMs": this.resultConfirmationMinDurationMs,
+        "resultConfirmationResetOnNewBarcodeMs": this.resultConfirmationResetOnNewBarcodeMs,
         "decoder": this.decoder?.toMap(),
         "arConfig": this.arConfig?.toMap()
       };
@@ -3675,8 +2259,8 @@ export namespace Barkoder {
 
   export class BarcodeConfigWithLength {
     enabled?: boolean;
-    private minLength?: number;
-    private maxLength?: number;
+    minLength?: number;
+    maxLength?: number;
 
     constructor(config: Partial<BarcodeConfigWithLength>) {
       Object.assign(this, config);
@@ -3700,8 +2284,8 @@ export namespace Barkoder {
 
   export class MSIBarcodeConfig {
     enabled?: boolean;
-    private minLength?: number;
-    private maxLength?: number;
+    minLength?: number;
+    maxLength?: number;
     checksum?: MsiChecksumType;
 
     constructor(config: Partial<MSIBarcodeConfig>) {
@@ -3727,8 +2311,8 @@ export namespace Barkoder {
 
   export class Code39BarcodeConfig {
     enabled?: boolean;
-    private minLength?: number;
-    private maxLength?: number;
+    minLength?: number;
+    maxLength?: number;
     checksum?: Code39ChecksumType;
 
     constructor(config: Partial<Code39BarcodeConfig>) {
@@ -3754,8 +2338,8 @@ export namespace Barkoder {
 
   export class Code11BarcodeConfig {
     enabled?: boolean;
-    private minLength?: number;
-    private maxLength?: number;
+    minLength?: number;
+    maxLength?: number;
     checksum?: Code11ChecksumType;
 
     constructor(config: Partial<Code11BarcodeConfig>) {
@@ -3782,8 +2366,8 @@ export namespace Barkoder {
   export class BarcodeConfigWithDpmMode {
     enabled?: boolean;
     dpmMode?: number;
-    private minLength?: number;
-    private maxLength?: number;
+    minLength?: number;
+    maxLength?: number;
 
     constructor(config: Partial<BarcodeConfigWithDpmMode>) {
       Object.assign(this, config);
@@ -3810,8 +2394,8 @@ export namespace Barkoder {
     enabled?: boolean;
     dpmMode?: number;
     multiPartMerge?: boolean;
-    private minLength?: number;
-    private maxLength?: number;
+    minLength?: number;
+    maxLength?: number;
 
     constructor(config: Partial<QRBarcodeConfig>) {
       Object.assign(this, config);
@@ -3975,15 +2559,22 @@ export namespace Barkoder {
       }
   }
 
-  export class BarkoderError {
-    code: string;
-    message: string;
+  // What Barkoder promises reject with: an Error that also has the error code. code and message stay plain
+  // (enumerable) fields, so JSON.stringify(error) still gives { code, message }. It extends Error only at run time:
+  // its type keeps just code and message, as in 1.7.2, so code that builds one as an object literal still compiles
+  export class BarkoderError extends (Error as unknown as new (message?: string) => {}) {
+    code!: string;
+    message!: string;
 
     constructor(jsonString: string) {
       const errorMap: Record<string, any> = JSON.parse(jsonString);
 
-      this.code = errorMap['code'];
-      this.message = errorMap['message'];
+      super(errorMap['message']);
+      // Keeps instanceof working (also for subclasses) where classes are compiled down to functions
+      Object.setPrototypeOf(this, new.target.prototype);
+
+      Object.defineProperty(this, 'code', { value: errorMap['code'], enumerable: true, writable: true, configurable: true });
+      Object.defineProperty(this, 'message', { value: errorMap['message'], enumerable: true, writable: true, configurable: true });
     }
   }
 

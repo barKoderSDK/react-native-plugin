@@ -8,16 +8,17 @@ import com.facebook.react.uimanager.ViewManager;
 import java.util.Collections;
 import java.util.List;
 
+// Old Architecture: the module and the view manager are created directly
 @SuppressWarnings("NullableProblems") // To avoid androidX library
 public class BarkoderReactNativePackage implements ReactPackage {
   @Override
   public List<NativeModule> createNativeModules(ReactApplicationContext reactContext) {
-    return Collections.emptyList();
+    return Collections.singletonList(new BarkoderReactNativeModule(reactContext));
   }
 
   @SuppressWarnings("rawtypes")
   @Override
   public List<ViewManager> createViewManagers(ReactApplicationContext reactContext) {
-    return List.of(new BarkoderReactNativeViewManager());
+    return Collections.singletonList(new BarkoderReactNativeViewManager());
   }
 }

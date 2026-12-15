@@ -3,111 +3,73 @@ import UIKit
 import Foundation
 import React
 
-@objc(BarkoderEmitter)
-class BarkoderEmitter: RCTEventEmitter {
-    
-    static var shared = BarkoderEmitter()
-    
-    private var hasListeners: Bool = false
-    
-    override func supportedEvents() -> [String]! {
-        return ["BarkoderResultEvent", "BarkoderConfigEvent", "BarkoderCloseButtonTappedEvent"]
-    }
-    
-    override class func requiresMainQueueSetup() -> Bool {
+// The TurboModule behind the Barkoder JS class (a regular native module in the Old Architecture).
+// Every method gets the native tag of a BarkoderView and acts on that view
+@objc(BarkoderReactNativeModule)
+class BarkoderReactNativeModule: NSObject {
+
+    // Set by React Native (Old Architecture, and New Architecture from about RN 0.73): finds a view by its tag
+    @objc var viewRegistry_DEPRECATED: RCTViewRegistry?
+
+    // Set by React Native. The only way to find views on RN 0.70 New Architecture, which sets no view registry
+    @objc var bridge: RCTBridge?
+
+    @objc static func requiresMainQueueSetup() -> Bool {
         return false
     }
 
-    override func startObserving() {
-        hasListeners = true
-    }
-    
-    override func stopObserving() {
-        hasListeners = false
-    }
-    
-    @objc(sendDataToReactNative:)
-    func sendDataToReactNative(data: String) {
-        if hasListeners {
-            sendEvent(withName: "BarkoderResultEvent", body: ["data": data])
-        }
-    }
-    
-    @objc(sendTest)
-    func configDidFinish() {
-        if hasListeners {
-            sendEvent(withName: "BarkoderConfigEvent", body: nil)
-        }
-    }
-  
     @objc
-    func sendCloseButtonTappedEvent() {
-        if hasListeners {
-            sendEvent(withName: "BarkoderCloseButtonTappedEvent", body: nil)
-        }
-    }
-    
-}
-
-@objc(BarkoderReactNativeViewManager)
-class BarkoderReactNativeViewManager: RCTViewManager {
-    
-    private var barkoderReactNativeView: BarkoderReactNativeView?
-    
-    override func view() -> (BarkoderReactNativeView) {
-        barkoderReactNativeView = BarkoderReactNativeView(frame: .zero, bridge: bridge)
-        return barkoderReactNativeView!
-    }
-    
-    @objc override static func requiresMainQueueSetup() -> Bool {
-        return false
-    }
-    
-    @objc
-    func startScanning(
-        _ node: NSNumber,
-        resolver: @escaping RCTPromiseResolveBlock,
-        rejecter: @escaping RCTPromiseRejectBlock
-    ) {
-        getBarkoderView(node: node) { barkoderView in
+    func startScanning(_ node: NSNumber) {
+        getReactNativeView(node: node) { rnView in
             do {
-                try barkoderView.startScanning(self)
+                // Results go to the view, so the JS of that view gets them
+                try rnView.barkoderView.startScanning(rnView)
             } catch let error {
-                self.handleBarkoderError(BarkoderReactNativeErrors.BARKODER_VIEW_DESTROYED, rejecter: rejecter, error: error)
+                print("BarkoderReactNativeModule startScanning: \(error)")
             }
         }
     }
-    
+
     @objc
-    func stopScanning(_ node: NSNumber) {
+    func stopScanning(
+        _ node: NSNumber
+    ) {
         getBarkoderView(node: node) { barkoderView in
             barkoderView.stopScanning()
         }
     }
     
     @objc
-    func pauseScanning(_ node: NSNumber) {
+    func pauseScanning(
+        _ node: NSNumber
+    ) {
         getBarkoderView(node: node) { barkoderView in
             barkoderView.pauseScanning()
         }
     }
   
   @objc
-  func freezeScanning(_ node: NSNumber) {
+  func freezeScanning(
+      _ node: NSNumber
+  ) {
     getBarkoderView(node: node) { barkoderView in
       barkoderView.freezeScanning()
     }
   }
   
   @objc
-  func unfreezeScanning(_ node: NSNumber) {
+  func unfreezeScanning(
+      _ node: NSNumber
+  ) {
     getBarkoderView(node: node) { barkoderView in
       barkoderView.unfreezeScanning()
     }
   }
   
   @objc
-  func captureImage(_ node: NSNumber) {
+  func captureImage(
+      _ node: NSNumber
+  ) {
     getBarkoderView(node: node) { barkoderView in
       barkoderView.captureImage()
     }
@@ -116,33 +78,36 @@ class BarkoderReactNativeViewManager: RCTViewManager {
   @objc
   func scanImage(
     _ node: NSNumber,
-    arg: NSString,
-    resolver: @escaping RCTPromiseResolveBlock,
-    rejecter: @escaping RCTPromiseRejectBlock
+    base64 arg: NSString,
+    resolve resolver: @escaping RCTPromiseResolveBlock,
+    reject rejecter: @escaping RCTPromiseRejectBlock
   ) {
     
-    getBarkoderView(node: node) { barkoderView in
+    getBarkoderView(node: node, rejecter: rejecter) { barkoderView in
       let base64Image = arg as String
       
-      guard let imageData = Data(base64Encoded: base64Image, options: .ignoreUnknownCharacters) else {
-        return
-      }
-      
-      guard let image = UIImage(data: imageData) else {
+      guard let imageData = Data(base64Encoded: base64Image, options: .ignoreUnknownCharacters),
+            let image = UIImage(data: imageData) else {
+        self.handleBarkoderError(BarkoderReactNativeErrors.IMAGE_NOT_DECODED, rejecter: rejecter)
         return
       }
       
       //      DispatchQueue.main.async {
-      guard let config = barkoderView.config else { return }
+      guard let config = barkoderView.config else {
+        self.handleBarkoderError(BarkoderReactNativeErrors.CALL_FAILED, rejecter: rejecter)
+        return
+      }
       
-      BarkoderHelper.scanImage(image, bkdConfig: config, resultDelegate: self)
+      BarkoderHelper.scanImage(image, bkdConfig: config, resultDelegate: ImageScanResultDelegate(resolver: resolver))
       //      }
     }
     
   }
     
     @objc
-    func startCamera(_ node: NSNumber) {
+    func startCamera(
+        _ node: NSNumber
+    ) {
         getBarkoderView(node: node) { barkoderView in
             barkoderView.startCamera()
         }
@@ -151,10 +116,10 @@ class BarkoderReactNativeViewManager: RCTViewManager {
     @objc
     func isFlashAvailable(
         _ node: NSNumber,
-        resolver: @escaping RCTPromiseResolveBlock,
-        rejecter: @escaping RCTPromiseRejectBlock
+        resolve resolver: @escaping RCTPromiseResolveBlock,
+        reject rejecter: @escaping RCTPromiseRejectBlock
     ) {
-        getBarkoderView(node: node) { barkoderView in
+        getBarkoderView(node: node, rejecter: rejecter) { barkoderView in
             barkoderView.isFlashAvailable({ flashAvailable in
                 resolver(flashAvailable)
             })
@@ -164,7 +129,7 @@ class BarkoderReactNativeViewManager: RCTViewManager {
     @objc
     func setFlashEnabled(
         _ node: NSNumber,
-        arg: Bool
+        enabled arg: Bool
     ) {
         getBarkoderView(node: node) { barkoderView in
             barkoderView.setFlash(arg)
@@ -174,7 +139,7 @@ class BarkoderReactNativeViewManager: RCTViewManager {
     @objc
     func setPreviewMirrored(
       _ node: NSNumber,
-      arg: Bool
+      enabled arg: Bool
     ) {
       getBarkoderView(node: node) { barkoderView in
          barkoderView.previewMirrored = arg
@@ -184,10 +149,10 @@ class BarkoderReactNativeViewManager: RCTViewManager {
     @objc
     func isPreviewMirrored(
       _ node: NSNumber,
-      resolver: @escaping RCTPromiseResolveBlock,
-      rejecter: @escaping RCTPromiseRejectBlock
+      resolve resolver: @escaping RCTPromiseResolveBlock,
+      reject rejecter: @escaping RCTPromiseRejectBlock
     ) {
-      getBarkoderView(node: node) { barkoderView in
+      getBarkoderView(node: node, rejecter: rejecter) { barkoderView in
          resolver(barkoderView.previewMirrored)
       }
     }
@@ -195,10 +160,10 @@ class BarkoderReactNativeViewManager: RCTViewManager {
     @objc
     func getMaxZoomFactor(
         _ node: NSNumber,
-        resolver: @escaping RCTPromiseResolveBlock,
-        rejecter: @escaping RCTPromiseRejectBlock
+        resolve resolver: @escaping RCTPromiseResolveBlock,
+        reject rejecter: @escaping RCTPromiseRejectBlock
     ) {
-        getBarkoderView(node: node) { barkoderView in
+        getBarkoderView(node: node, rejecter: rejecter) { barkoderView in
             barkoderView.getMaxZoomFactor { maxZoomFactor in
                 resolver(maxZoomFactor)
             }
@@ -208,10 +173,10 @@ class BarkoderReactNativeViewManager: RCTViewManager {
     @objc
     func getCurrentZoomFactor(
         _ node: NSNumber,
-        resolver: @escaping RCTPromiseResolveBlock,
-        rejecter: @escaping RCTPromiseRejectBlock
+        resolve resolver: @escaping RCTPromiseResolveBlock,
+        reject rejecter: @escaping RCTPromiseRejectBlock
     ) {
-        getBarkoderView(node: node) { barkoderView in
+        getBarkoderView(node: node, rejecter: rejecter) { barkoderView in
             resolver(barkoderView.getCurrentZoomFactor())
         }
     }
@@ -219,7 +184,7 @@ class BarkoderReactNativeViewManager: RCTViewManager {
     @objc
     func setZoomFactor(
         _ node: NSNumber,
-        arg: NSNumber
+        zoomFactor arg: NSNumber
     ) {
         getBarkoderView(node: node) { barkoderView in
             barkoderView.setZoomFactor(Float(truncating: arg))
@@ -229,7 +194,7 @@ class BarkoderReactNativeViewManager: RCTViewManager {
     @objc
     func setLocationLineWidth(
         _ node: NSNumber,
-        arg: NSNumber
+        lineWidth arg: NSNumber
     ) {
         getBarkoderView(node: node) { barkoderView in
             barkoderView.config?.locationLineWidth = Float(truncating: arg)
@@ -239,10 +204,10 @@ class BarkoderReactNativeViewManager: RCTViewManager {
     @objc
     func getLocationLineColorHex(
         _ node: NSNumber,
-        resolver: @escaping RCTPromiseResolveBlock,
-        rejecter: @escaping RCTPromiseRejectBlock
+        resolve resolver: @escaping RCTPromiseResolveBlock,
+        reject rejecter: @escaping RCTPromiseRejectBlock
     ) {
-        getBarkoderView(node: node) { barkoderView in
+        getBarkoderView(node: node, rejecter: rejecter) { barkoderView in
             resolver(barkoderView.config?.locationLineColor.toHex())
         }
     }
@@ -250,9 +215,9 @@ class BarkoderReactNativeViewManager: RCTViewManager {
     @objc
     func setLocationLineColor(
         _ node: NSNumber,
-        arg: NSString,
-        resolver: @escaping RCTPromiseResolveBlock,
-        rejecter: @escaping RCTPromiseRejectBlock
+        hexColor arg: NSString,
+        resolve resolver: @escaping RCTPromiseResolveBlock,
+        reject rejecter: @escaping RCTPromiseRejectBlock
     ) {
         guard let uiColor = Util.initColorWith(hexString: arg as String) else  {
             self.handleBarkoderError(BarkoderReactNativeErrors.COLOR_NOT_SET, rejecter: rejecter)
@@ -260,7 +225,7 @@ class BarkoderReactNativeViewManager: RCTViewManager {
             return
         }
         
-        getBarkoderView(node: node) { barkoderView in
+        getBarkoderView(node: node, rejecter: rejecter) { barkoderView in
             barkoderView.config?.locationLineColor = uiColor
             resolver(true)
         }
@@ -269,9 +234,9 @@ class BarkoderReactNativeViewManager: RCTViewManager {
     @objc
     func setRoiLineColor(
         _ node: NSNumber,
-        arg: NSString,
-        resolver: @escaping RCTPromiseResolveBlock,
-        rejecter: @escaping RCTPromiseRejectBlock
+        hexColor arg: NSString,
+        resolve resolver: @escaping RCTPromiseResolveBlock,
+        reject rejecter: @escaping RCTPromiseRejectBlock
     ) {
         guard let uiColor = Util.initColorWith(hexString: arg as String) else  {
             self.handleBarkoderError(BarkoderReactNativeErrors.COLOR_NOT_SET, rejecter: rejecter)
@@ -279,7 +244,7 @@ class BarkoderReactNativeViewManager: RCTViewManager {
             return
         }
         
-        getBarkoderView(node: node) { barkoderView in
+        getBarkoderView(node: node, rejecter: rejecter) { barkoderView in
             barkoderView.config?.roiLineColor = uiColor
             resolver(true)
         }
@@ -288,7 +253,7 @@ class BarkoderReactNativeViewManager: RCTViewManager {
     @objc
     func setRoiLineWidth(
         _ node: NSNumber,
-        arg: NSNumber
+        lineWidth arg: NSNumber
     ) {
         getBarkoderView(node: node) { barkoderView in
             barkoderView.config?.roiLineWidth = Float(truncating: arg)
@@ -298,9 +263,9 @@ class BarkoderReactNativeViewManager: RCTViewManager {
     @objc
     func setRoiOverlayBackgroundColor(
         _ node: NSNumber,
-        arg: NSString,
-        resolver: @escaping RCTPromiseResolveBlock,
-        rejecter: @escaping RCTPromiseRejectBlock
+        hexColor arg: NSString,
+        resolve resolver: @escaping RCTPromiseResolveBlock,
+        reject rejecter: @escaping RCTPromiseRejectBlock
     ) {
         guard let uiColor = Util.initColorWith(hexString: arg as String) else  {
             self.handleBarkoderError(BarkoderReactNativeErrors.COLOR_NOT_SET, rejecter: rejecter)
@@ -308,7 +273,7 @@ class BarkoderReactNativeViewManager: RCTViewManager {
             return
         }
 
-        getBarkoderView(node: node) { barkoderView in
+        getBarkoderView(node: node, rejecter: rejecter) { barkoderView in
             barkoderView.config?.roiOverlayBackgroundColor = uiColor
             resolver(true)
         }
@@ -317,7 +282,7 @@ class BarkoderReactNativeViewManager: RCTViewManager {
     @objc
     func setCloseSessionOnResultEnabled(
         _ node: NSNumber,
-        arg: Bool
+        enabled arg: Bool
     ) {
         getBarkoderView(node: node) { barkoderView in
             barkoderView.config?.closeSessionOnResultEnabled = arg
@@ -327,7 +292,7 @@ class BarkoderReactNativeViewManager: RCTViewManager {
     @objc
     func setImageResultEnabled(
         _ node: NSNumber,
-        arg: Bool
+        enabled arg: Bool
     ) {
         getBarkoderView(node: node) { barkoderView in
             barkoderView.config?.imageResultEnabled = arg
@@ -337,7 +302,7 @@ class BarkoderReactNativeViewManager: RCTViewManager {
     @objc
     func setLocationInImageResultEnabled(
         _ node: NSNumber,
-        arg: Bool
+        enabled arg: Bool
     ) {
         getBarkoderView(node: node) { barkoderView in
             barkoderView.config?.locationInImageResultEnabled = arg
@@ -347,7 +312,7 @@ class BarkoderReactNativeViewManager: RCTViewManager {
     @objc
     func setLocationInPreviewEnabled(
         _ node: NSNumber,
-        arg: Bool
+        enabled arg: Bool
     ) {
         getBarkoderView(node: node) { barkoderView in
             barkoderView.config?.locationInPreviewEnabled = arg
@@ -357,7 +322,7 @@ class BarkoderReactNativeViewManager: RCTViewManager {
     @objc
     func setPinchToZoomEnabled(
         _ node: NSNumber,
-        arg: Bool
+        enabled arg: Bool
     ) {
         getBarkoderView(node: node) { barkoderView in
             barkoderView.config?.pinchToZoomEnabled = arg
@@ -367,7 +332,7 @@ class BarkoderReactNativeViewManager: RCTViewManager {
     @objc
     func setRegionOfInterestVisible(
         _ node: NSNumber,
-        arg: Bool
+        visible arg: Bool
     ) {
         getBarkoderView(node: node) { barkoderView in
             barkoderView.config?.regionOfInterestVisible = arg
@@ -381,8 +346,8 @@ class BarkoderReactNativeViewManager: RCTViewManager {
         top: NSNumber,
         width: NSNumber,
         height: NSNumber,
-        resolver: @escaping RCTPromiseResolveBlock,
-        rejecter: @escaping RCTPromiseRejectBlock
+        resolve resolver: @escaping RCTPromiseResolveBlock,
+        reject rejecter: @escaping RCTPromiseRejectBlock
     ) {
         guard let leftValue = left as? CGFloat,
               let topValue = top as? CGFloat,
@@ -394,7 +359,7 @@ class BarkoderReactNativeViewManager: RCTViewManager {
         }
         
         
-        getBarkoderView(node: node) { barkoderView in
+        getBarkoderView(node: node, rejecter: rejecter) { barkoderView in
             let roi = CGRect(
                 x: leftValue,
                 y: topValue,
@@ -414,7 +379,7 @@ class BarkoderReactNativeViewManager: RCTViewManager {
     @objc
     func setBeepOnSuccessEnabled(
         _ node: NSNumber,
-        arg: Bool
+        enabled arg: Bool
     ) {
         getBarkoderView(node: node) { barkoderView in
             barkoderView.config?.beepOnSuccessEnabled = arg
@@ -424,7 +389,7 @@ class BarkoderReactNativeViewManager: RCTViewManager {
     @objc
     func setVibrateOnSuccessEnabled(
         _ node: NSNumber,
-        arg: Bool
+        enabled arg: Bool
     ) {
         getBarkoderView(node: node) { barkoderView in
             barkoderView.config?.vibrateOnSuccessEnabled = arg
@@ -434,10 +399,10 @@ class BarkoderReactNativeViewManager: RCTViewManager {
     @objc
     func getEncodingCharacterSet(
         _ node: NSNumber,
-        resolver: @escaping RCTPromiseResolveBlock,
-        rejecter: @escaping RCTPromiseRejectBlock
+        resolve resolver: @escaping RCTPromiseResolveBlock,
+        reject rejecter: @escaping RCTPromiseRejectBlock
     ) {
-        getBarkoderView(node: node) { barkoderView in
+        getBarkoderView(node: node, rejecter: rejecter) { barkoderView in
             resolver(barkoderView.config?.decoderConfig?.encodingCharacterSet)
         }
     }
@@ -445,10 +410,10 @@ class BarkoderReactNativeViewManager: RCTViewManager {
     @objc
     func getMatchFilter(
         _ node: NSNumber,
-        resolver: @escaping RCTPromiseResolveBlock,
-        rejecter: @escaping RCTPromiseRejectBlock
+        resolve resolver: @escaping RCTPromiseResolveBlock,
+        reject rejecter: @escaping RCTPromiseRejectBlock
     ) {
-        getBarkoderView(node: node) { barkoderView in
+        getBarkoderView(node: node, rejecter: rejecter) { barkoderView in
             resolver(barkoderView.config?.decoderConfig?.matchFilter)
         }
     }
@@ -456,10 +421,10 @@ class BarkoderReactNativeViewManager: RCTViewManager {
     @objc
     func getReturnOnlyMatchedResults(
         _ node: NSNumber,
-        resolver: @escaping RCTPromiseResolveBlock,
-        rejecter: @escaping RCTPromiseRejectBlock
+        resolve resolver: @escaping RCTPromiseResolveBlock,
+        reject rejecter: @escaping RCTPromiseRejectBlock
     ) {
-        getBarkoderView(node: node) { barkoderView in
+        getBarkoderView(node: node, rejecter: rejecter) { barkoderView in
             resolver(barkoderView.config?.decoderConfig?.returnOnlyMatchedResults)
         }
     }
@@ -467,10 +432,10 @@ class BarkoderReactNativeViewManager: RCTViewManager {
     @objc
     func getDecodingSpeed(
         _ node: NSNumber,
-        resolver: @escaping RCTPromiseResolveBlock,
-        rejecter: @escaping RCTPromiseRejectBlock
+        resolve resolver: @escaping RCTPromiseResolveBlock,
+        reject rejecter: @escaping RCTPromiseRejectBlock
     ) {
-        getBarkoderView(node: node) { barkoderView in
+        getBarkoderView(node: node, rejecter: rejecter) { barkoderView in
             resolver(barkoderView.config?.decoderConfig?.decodingSpeed.rawValue)
         }
     }
@@ -478,10 +443,10 @@ class BarkoderReactNativeViewManager: RCTViewManager {
     @objc
     func getFormattingType(
         _ node: NSNumber,
-        resolver: @escaping RCTPromiseResolveBlock,
-        rejecter: @escaping RCTPromiseRejectBlock
+        resolve resolver: @escaping RCTPromiseResolveBlock,
+        reject rejecter: @escaping RCTPromiseRejectBlock
     ) {
-        getBarkoderView(node: node) { barkoderView in
+        getBarkoderView(node: node, rejecter: rejecter) { barkoderView in
             resolver(barkoderView.config?.decoderConfig?.formatting.rawValue)
         }
     }
@@ -489,10 +454,10 @@ class BarkoderReactNativeViewManager: RCTViewManager {
     @objc
     func getLocationLineWidth(
         _ node: NSNumber,
-        resolver: @escaping RCTPromiseResolveBlock,
-        rejecter: @escaping RCTPromiseRejectBlock
+        resolve resolver: @escaping RCTPromiseResolveBlock,
+        reject rejecter: @escaping RCTPromiseRejectBlock
     ) {
-        getBarkoderView(node: node) { barkoderView in
+        getBarkoderView(node: node, rejecter: rejecter) { barkoderView in
             resolver(barkoderView.config?.locationLineWidth)
         }
     }
@@ -500,10 +465,10 @@ class BarkoderReactNativeViewManager: RCTViewManager {
     @objc
     func getRoiLineColorHex(
         _ node: NSNumber,
-        resolver: @escaping RCTPromiseResolveBlock,
-        rejecter: @escaping RCTPromiseRejectBlock
+        resolve resolver: @escaping RCTPromiseResolveBlock,
+        reject rejecter: @escaping RCTPromiseRejectBlock
     ) {
-        getBarkoderView(node: node) { barkoderView in
+        getBarkoderView(node: node, rejecter: rejecter) { barkoderView in
             resolver(barkoderView.config?.roiLineColor.toHex())
         }
     }
@@ -511,10 +476,10 @@ class BarkoderReactNativeViewManager: RCTViewManager {
     @objc
     func getRoiLineWidth(
         _ node: NSNumber,
-        resolver: @escaping RCTPromiseResolveBlock,
-        rejecter: @escaping RCTPromiseRejectBlock
+        resolve resolver: @escaping RCTPromiseResolveBlock,
+        reject rejecter: @escaping RCTPromiseRejectBlock
     ) {
-        getBarkoderView(node: node) { barkoderView in
+        getBarkoderView(node: node, rejecter: rejecter) { barkoderView in
             resolver(barkoderView.config?.roiLineWidth)
         }
     }
@@ -522,10 +487,10 @@ class BarkoderReactNativeViewManager: RCTViewManager {
     @objc
     func getRoiOverlayBackgroundColorHex(
         _ node: NSNumber,
-        resolver: @escaping RCTPromiseResolveBlock,
-        rejecter: @escaping RCTPromiseRejectBlock
+        resolve resolver: @escaping RCTPromiseResolveBlock,
+        reject rejecter: @escaping RCTPromiseRejectBlock
     ) {
-        getBarkoderView(node: node) { barkoderView in
+        getBarkoderView(node: node, rejecter: rejecter) { barkoderView in
             resolver(barkoderView.config?.roiOverlayBackgroundColor.toHex())
         }
     }
@@ -533,10 +498,10 @@ class BarkoderReactNativeViewManager: RCTViewManager {
     @objc
     func isCloseSessionOnResultEnabled(
         _ node: NSNumber,
-        resolver: @escaping RCTPromiseResolveBlock,
-        rejecter: @escaping RCTPromiseRejectBlock
+        resolve resolver: @escaping RCTPromiseResolveBlock,
+        reject rejecter: @escaping RCTPromiseRejectBlock
     ) {
-        getBarkoderView(node: node) { barkoderView in
+        getBarkoderView(node: node, rejecter: rejecter) { barkoderView in
             resolver(barkoderView.config?.closeSessionOnResultEnabled)
         }
     }
@@ -544,10 +509,10 @@ class BarkoderReactNativeViewManager: RCTViewManager {
     @objc
     func isImageResultEnabled(
         _ node: NSNumber,
-        resolver: @escaping RCTPromiseResolveBlock,
-        rejecter: @escaping RCTPromiseRejectBlock
+        resolve resolver: @escaping RCTPromiseResolveBlock,
+        reject rejecter: @escaping RCTPromiseRejectBlock
     ) {
-        getBarkoderView(node: node) { barkoderView in
+        getBarkoderView(node: node, rejecter: rejecter) { barkoderView in
             resolver(barkoderView.config?.imageResultEnabled)
         }
     }
@@ -555,10 +520,10 @@ class BarkoderReactNativeViewManager: RCTViewManager {
     @objc
     func isLocationInImageResultEnabled(
         _ node: NSNumber,
-        resolver: @escaping RCTPromiseResolveBlock,
-        rejecter: @escaping RCTPromiseRejectBlock
+        resolve resolver: @escaping RCTPromiseResolveBlock,
+        reject rejecter: @escaping RCTPromiseRejectBlock
     ) {
-        getBarkoderView(node: node) { barkoderView in
+        getBarkoderView(node: node, rejecter: rejecter) { barkoderView in
             resolver(barkoderView.config?.locationInImageResultEnabled)
         }
     }
@@ -566,10 +531,10 @@ class BarkoderReactNativeViewManager: RCTViewManager {
     @objc
     func getRegionOfInterest(
         _ node: NSNumber,
-        resolver: @escaping RCTPromiseResolveBlock,
-        rejecter: @escaping RCTPromiseRejectBlock
+        resolve resolver: @escaping RCTPromiseResolveBlock,
+        reject rejecter: @escaping RCTPromiseRejectBlock
     ) {
-        getBarkoderView(node: node) { barkoderView in
+        getBarkoderView(node: node, rejecter: rejecter) { barkoderView in
             guard let roi = barkoderView.config?.getRegionOfInterest() else {
                 self.handleBarkoderError(BarkoderReactNativeErrors.ROI_NOT_SET, rejecter: rejecter)
 
@@ -582,10 +547,10 @@ class BarkoderReactNativeViewManager: RCTViewManager {
     @objc
     func getThreadsLimit(
         _ node: NSNumber,
-        resolver: @escaping RCTPromiseResolveBlock,
-        rejecter: @escaping RCTPromiseRejectBlock
+        resolve resolver: @escaping RCTPromiseResolveBlock,
+        reject rejecter: @escaping RCTPromiseRejectBlock
     ) {
-        getBarkoderView(node: node) { barkoderView in
+        getBarkoderView(node: node, rejecter: rejecter) { barkoderView in
             guard let threadsLimit = barkoderView.config?.getThreadsLimit() else {
                 self.handleBarkoderError(BarkoderReactNativeErrors.THREADS_LIMIT_NOT_SET, rejecter: rejecter)
 
@@ -599,12 +564,13 @@ class BarkoderReactNativeViewManager: RCTViewManager {
     func setThreadsLimit(
         _ node: NSNumber,
         threadsLimit: NSNumber,
-        resolver: @escaping RCTPromiseResolveBlock,
-        rejecter: @escaping RCTPromiseRejectBlock
+        resolve resolver: @escaping RCTPromiseResolveBlock,
+        reject rejecter: @escaping RCTPromiseRejectBlock
     ) {
-        getBarkoderView(node: node) { barkoderView in
+        getBarkoderView(node: node, rejecter: rejecter) { barkoderView in
             do {
                 try barkoderView.config?.setThreadsLimit(Int(truncating: threadsLimit))
+                resolver(true)
             } catch {
                 self.handleBarkoderError(BarkoderReactNativeErrors.THREADS_LIMIT_NOT_SET, rejecter: rejecter)
             }
@@ -614,10 +580,10 @@ class BarkoderReactNativeViewManager: RCTViewManager {
     @objc
     func isLocationInPreviewEnabled(
         _ node: NSNumber,
-        resolver: @escaping RCTPromiseResolveBlock,
-        rejecter: @escaping RCTPromiseRejectBlock
+        resolve resolver: @escaping RCTPromiseResolveBlock,
+        reject rejecter: @escaping RCTPromiseRejectBlock
     ) {
-        getBarkoderView(node: node) { barkoderView in
+        getBarkoderView(node: node, rejecter: rejecter) { barkoderView in
             resolver(barkoderView.config?.locationInPreviewEnabled)
         }
     }
@@ -625,10 +591,10 @@ class BarkoderReactNativeViewManager: RCTViewManager {
     @objc
     func isPinchToZoomEnabled(
         _ node: NSNumber,
-        resolver: @escaping RCTPromiseResolveBlock,
-        rejecter: @escaping RCTPromiseRejectBlock
+        resolve resolver: @escaping RCTPromiseResolveBlock,
+        reject rejecter: @escaping RCTPromiseRejectBlock
     ) {
-        getBarkoderView(node: node) { barkoderView in
+        getBarkoderView(node: node, rejecter: rejecter) { barkoderView in
             resolver(barkoderView.config?.pinchToZoomEnabled)
         }
     }
@@ -636,10 +602,10 @@ class BarkoderReactNativeViewManager: RCTViewManager {
     @objc
     func isRegionOfInterestVisible(
         _ node: NSNumber,
-        resolver: @escaping RCTPromiseResolveBlock,
-        rejecter: @escaping RCTPromiseRejectBlock
+        resolve resolver: @escaping RCTPromiseResolveBlock,
+        reject rejecter: @escaping RCTPromiseRejectBlock
     ) {
-        getBarkoderView(node: node) { barkoderView in
+        getBarkoderView(node: node, rejecter: rejecter) { barkoderView in
             resolver(barkoderView.config?.regionOfInterestVisible)
         }
     }
@@ -647,10 +613,10 @@ class BarkoderReactNativeViewManager: RCTViewManager {
     @objc
     func isBeepOnSuccessEnabled(
         _ node: NSNumber,
-        resolver: @escaping RCTPromiseResolveBlock,
-        rejecter: @escaping RCTPromiseRejectBlock
+        resolve resolver: @escaping RCTPromiseResolveBlock,
+        reject rejecter: @escaping RCTPromiseRejectBlock
     ) {
-        getBarkoderView(node: node) { barkoderView in
+        getBarkoderView(node: node, rejecter: rejecter) { barkoderView in
             resolver(barkoderView.config?.beepOnSuccessEnabled)
         }
     }
@@ -658,10 +624,10 @@ class BarkoderReactNativeViewManager: RCTViewManager {
     @objc
     func isVibrateOnSuccessEnabled(
         _ node: NSNumber,
-        resolver: @escaping RCTPromiseResolveBlock,
-        rejecter: @escaping RCTPromiseRejectBlock
+        resolve resolver: @escaping RCTPromiseResolveBlock,
+        reject rejecter: @escaping RCTPromiseRejectBlock
     ) {
-        getBarkoderView(node: node) { barkoderView in
+        getBarkoderView(node: node, rejecter: rejecter) { barkoderView in
             resolver(barkoderView.config?.vibrateOnSuccessEnabled)
         }
     }
@@ -669,10 +635,10 @@ class BarkoderReactNativeViewManager: RCTViewManager {
     @objc
     func getVersion(
         _ node: NSNumber,
-        resolver: @escaping RCTPromiseResolveBlock,
-        rejecter: @escaping RCTPromiseRejectBlock
+        resolve resolver: @escaping RCTPromiseResolveBlock,
+        reject rejecter: @escaping RCTPromiseRejectBlock
     ) {
-        getBarkoderView(node: node) { barkoderView in
+        getBarkoderView(node: node, rejecter: rejecter) { barkoderView in
             resolver(iBarkoder.GetVersion())
         }
     }
@@ -680,10 +646,10 @@ class BarkoderReactNativeViewManager: RCTViewManager {
     @objc
     func getLibVersion(
         _ node: NSNumber,
-        resolver: @escaping RCTPromiseResolveBlock,
-        rejecter: @escaping RCTPromiseRejectBlock
+        resolve resolver: @escaping RCTPromiseResolveBlock,
+        reject rejecter: @escaping RCTPromiseRejectBlock
     ) {
-        getBarkoderView(node: node) { barkoderView in
+        getBarkoderView(node: node, rejecter: rejecter) { barkoderView in
             resolver(iBarkoder.getLibVersion())
         }
     }
@@ -691,10 +657,10 @@ class BarkoderReactNativeViewManager: RCTViewManager {
     @objc
     func getMsiChecksumType(
         _ node: NSNumber,
-        resolver: @escaping RCTPromiseResolveBlock,
-        rejecter: @escaping RCTPromiseRejectBlock
+        resolve resolver: @escaping RCTPromiseResolveBlock,
+        reject rejecter: @escaping RCTPromiseRejectBlock
     ) {
-        getBarkoderView(node: node) { barkoderView in
+        getBarkoderView(node: node, rejecter: rejecter) { barkoderView in
             resolver(barkoderView.config?.decoderConfig?.msi.checksum.rawValue)
         }
     }
@@ -702,7 +668,7 @@ class BarkoderReactNativeViewManager: RCTViewManager {
     @objc
     func setMsiChecksumType(
         _ node: NSNumber,
-        arg: NSNumber
+        msiChecksumType arg: NSNumber
     ) {
         guard let index = arg as? Int else { return }
         
@@ -714,10 +680,10 @@ class BarkoderReactNativeViewManager: RCTViewManager {
     @objc
     func getCode39ChecksumType(
         _ node: NSNumber,
-        resolver: @escaping RCTPromiseResolveBlock,
-        rejecter: @escaping RCTPromiseRejectBlock
+        resolve resolver: @escaping RCTPromiseResolveBlock,
+        reject rejecter: @escaping RCTPromiseRejectBlock
     ) {
-        getBarkoderView(node: node) { barkoderView in
+        getBarkoderView(node: node, rejecter: rejecter) { barkoderView in
             resolver(barkoderView.config?.decoderConfig?.code39.checksum.rawValue)
         }
     }
@@ -725,7 +691,7 @@ class BarkoderReactNativeViewManager: RCTViewManager {
     @objc
     func setCode39ChecksumType(
         _ node: NSNumber,
-        arg: NSNumber
+        code39ChecksumType arg: NSNumber
     ) {
         guard let index = arg as? Int else { return }
         
@@ -737,10 +703,10 @@ class BarkoderReactNativeViewManager: RCTViewManager {
     @objc
     func getCode11ChecksumType(
         _ node: NSNumber,
-        resolver: @escaping RCTPromiseResolveBlock,
-        rejecter: @escaping RCTPromiseRejectBlock
+        resolve resolver: @escaping RCTPromiseResolveBlock,
+        reject rejecter: @escaping RCTPromiseRejectBlock
     ) {
-        getBarkoderView(node: node) { barkoderView in
+        getBarkoderView(node: node, rejecter: rejecter) { barkoderView in
             resolver(barkoderView.config?.decoderConfig?.code11.checksum.rawValue)
         }
     }
@@ -748,7 +714,7 @@ class BarkoderReactNativeViewManager: RCTViewManager {
     @objc
     func setCode11ChecksumType(
         _ node: NSNumber,
-        arg: NSNumber
+        code11ChecksumType arg: NSNumber
     ) {
         guard let index = arg as? Int else { return }
         
@@ -760,7 +726,7 @@ class BarkoderReactNativeViewManager: RCTViewManager {
     @objc
     func setBarkoderResolution(
         _ node: NSNumber,
-        arg: NSNumber
+        barkoderResolution arg: NSNumber
     ) {
         guard let index = arg as? Int else { return }
         
@@ -774,7 +740,7 @@ class BarkoderReactNativeViewManager: RCTViewManager {
         @objc
         func setRoiCenterMark(
           _ node: NSNumber,
-          arg: NSNumber
+          roiCenterMark arg: NSNumber
         ) {
           guard let index = arg as? Int else { return }
           guard let roiCenterMark = BarkoderView.BarkoderRoiCenterMark(rawValue: index) else {
@@ -789,10 +755,10 @@ class BarkoderReactNativeViewManager: RCTViewManager {
     @objc
     func getBarkoderResolution(
         _ node: NSNumber,
-        resolver: @escaping RCTPromiseResolveBlock,
-        rejecter: @escaping RCTPromiseRejectBlock
+        resolve resolver: @escaping RCTPromiseResolveBlock,
+        reject rejecter: @escaping RCTPromiseRejectBlock
     ) {
-        getBarkoderView(node: node) { barkoderView in
+        getBarkoderView(node: node, rejecter: rejecter) { barkoderView in
             resolver(barkoderView.config?.barkoderResolution.rawValue)
         }
     }
@@ -800,10 +766,10 @@ class BarkoderReactNativeViewManager: RCTViewManager {
     @objc
     func getRoiCenterMark(
       _ node: NSNumber,
-      resolver: @escaping RCTPromiseResolveBlock,
-      rejecter: @escaping RCTPromiseRejectBlock
+      resolve resolver: @escaping RCTPromiseResolveBlock,
+      reject rejecter: @escaping RCTPromiseRejectBlock
     ) {
-      getBarkoderView(node: node) { barkoderView in
+      getBarkoderView(node: node, rejecter: rejecter) { barkoderView in
         resolver(barkoderView.config?.roiCenterMark.rawValue)
       }
     }
@@ -811,7 +777,7 @@ class BarkoderReactNativeViewManager: RCTViewManager {
     @objc
     func setDecodingSpeed(
         _ node: NSNumber,
-        arg: NSNumber
+        decodingSpeed arg: NSNumber
     ) {
         guard let index = arg as? Int else { return }
         
@@ -823,7 +789,7 @@ class BarkoderReactNativeViewManager: RCTViewManager {
     @objc
     func setEncodingCharacterSet(
         _ node: NSNumber,
-        arg: NSString
+        encodingCharacterSet arg: NSString
     ) {
         getBarkoderView(node: node) { barkoderView in
             barkoderView.config?.decoderConfig?.encodingCharacterSet = arg as String
@@ -833,7 +799,7 @@ class BarkoderReactNativeViewManager: RCTViewManager {
     @objc
     func setMatchFilter(
         _ node: NSNumber,
-        arg: NSString
+        matchFilter arg: NSString
     ) {
         getBarkoderView(node: node) { barkoderView in
             barkoderView.config?.decoderConfig?.matchFilter = arg as String
@@ -843,7 +809,7 @@ class BarkoderReactNativeViewManager: RCTViewManager {
     @objc
     func setReturnOnlyMatchedResults(
         _ node: NSNumber,
-        arg: Bool
+        enabled arg: Bool
     ) {
         getBarkoderView(node: node) { barkoderView in
             barkoderView.config?.decoderConfig?.returnOnlyMatchedResults = arg
@@ -853,7 +819,7 @@ class BarkoderReactNativeViewManager: RCTViewManager {
     @objc
     func setFormattingType(
         _ node: NSNumber,
-        arg: NSNumber
+        formatting arg: NSNumber
     ) {
         guard let index = arg as? Int else { return }
         
@@ -865,7 +831,7 @@ class BarkoderReactNativeViewManager: RCTViewManager {
     @objc
     func setMaximumResultsCount(
         _ node: NSNumber,
-        arg: NSNumber
+        maximumResultsCount arg: NSNumber
     ) {
         getBarkoderView(node: node) { barkoderView in
             barkoderView.config?.decoderConfig?.maximumResultsCount = Int32(truncating: arg)
@@ -875,30 +841,36 @@ class BarkoderReactNativeViewManager: RCTViewManager {
     @objc
     func setMulticodeCachingDuration(
         _ node: NSNumber,
-        arg: NSNumber
+        multicodeCachingDuration arg: NSNumber,
+        resolve resolver: @escaping RCTPromiseResolveBlock,
+        reject rejecter: @escaping RCTPromiseRejectBlock
     ) {
-        getBarkoderView(node: node) { barkoderView in
+        getBarkoderView(node: node, rejecter: rejecter) { barkoderView in
             barkoderView.config?.setMulticodeCachingDuration(Int(truncating: arg))
+            resolver(true)
         }
     }
 
     @objc
     func setMulticodeCachingEnabled(
         _ node: NSNumber,
-        arg: Bool
+        multicodeCachingEnabled arg: Bool,
+        resolve resolver: @escaping RCTPromiseResolveBlock,
+        reject rejecter: @escaping RCTPromiseRejectBlock
     ) {
-        getBarkoderView(node: node) { barkoderView in
+        getBarkoderView(node: node, rejecter: rejecter) { barkoderView in
             barkoderView.config?.setMulticodeCachingEnabled(arg)
+            resolver(true)
         }
     }
         
     @objc
     func getMaximumResultsCount(
         _ node: NSNumber,
-        resolver: @escaping RCTPromiseResolveBlock,
-        rejecter: @escaping RCTPromiseRejectBlock
+        resolve resolver: @escaping RCTPromiseResolveBlock,
+        reject rejecter: @escaping RCTPromiseRejectBlock
     ) {
-        getBarkoderView(node: node) { barkoderView in
+        getBarkoderView(node: node, rejecter: rejecter) { barkoderView in
             resolver(barkoderView.config?.decoderConfig?.maximumResultsCount)
         }
     }
@@ -906,10 +878,10 @@ class BarkoderReactNativeViewManager: RCTViewManager {
     @objc
     func isDatamatrixDpmModeEnabled(
         _ node: NSNumber,
-        resolver: @escaping RCTPromiseResolveBlock,
-        rejecter: @escaping RCTPromiseRejectBlock
+        resolve resolver: @escaping RCTPromiseResolveBlock,
+        reject rejecter: @escaping RCTPromiseRejectBlock
     ) {
-        getBarkoderView(node: node) { barkoderView in
+        getBarkoderView(node: node, rejecter: rejecter) { barkoderView in
             resolver(barkoderView.config?.decoderConfig?.datamatrix.dpmMode == 1 ? true : false)
         }
     }
@@ -917,7 +889,7 @@ class BarkoderReactNativeViewManager: RCTViewManager {
     @objc
     func setDatamatrixDpmModeEnabled(
         _ node: NSNumber,
-        arg: Bool
+        enabled arg: Bool
     ) {
         getBarkoderView(node: node) { barkoderView in
             barkoderView.config?.decoderConfig?.datamatrix.dpmMode = arg ? 1 : 0
@@ -927,10 +899,10 @@ class BarkoderReactNativeViewManager: RCTViewManager {
   @objc
   func isQrDpmModeEnabled(
       _ node: NSNumber,
-      resolver: @escaping RCTPromiseResolveBlock,
-      rejecter: @escaping RCTPromiseRejectBlock
+      resolve resolver: @escaping RCTPromiseResolveBlock,
+      reject rejecter: @escaping RCTPromiseRejectBlock
   ) {
-      getBarkoderView(node: node) { barkoderView in
+      getBarkoderView(node: node, rejecter: rejecter) { barkoderView in
           resolver(barkoderView.config?.decoderConfig?.qr.dpmMode == 1 ? true : false)
       }
   }
@@ -938,7 +910,7 @@ class BarkoderReactNativeViewManager: RCTViewManager {
   @objc
   func setQrDpmModeEnabled(
       _ node: NSNumber,
-      arg: Bool
+      enabled arg: Bool
   ) {
       getBarkoderView(node: node) { barkoderView in
         barkoderView.config?.decoderConfig?.qr.dpmMode = arg ? 1 : 0
@@ -948,10 +920,10 @@ class BarkoderReactNativeViewManager: RCTViewManager {
   @objc
   func isQrMultiPartMergeEnabled(
       _ node: NSNumber,
-      resolver: @escaping RCTPromiseResolveBlock,
-      rejecter: @escaping RCTPromiseRejectBlock
+      resolve resolver: @escaping RCTPromiseResolveBlock,
+      reject rejecter: @escaping RCTPromiseRejectBlock
   ) {
-      getBarkoderView(node: node) { barkoderView in
+      getBarkoderView(node: node, rejecter: rejecter) { barkoderView in
           resolver(barkoderView.config?.decoderConfig?.qr.multiPartMerge)
       }
   }
@@ -959,7 +931,7 @@ class BarkoderReactNativeViewManager: RCTViewManager {
   @objc
   func setQrMultiPartMergeEnabled(
       _ node: NSNumber,
-      arg: Bool
+      enabled arg: Bool
   ) {
       getBarkoderView(node: node) { barkoderView in
         barkoderView.config?.decoderConfig?.qr.multiPartMerge = arg
@@ -969,10 +941,10 @@ class BarkoderReactNativeViewManager: RCTViewManager {
   @objc
   func isQrMicroDpmModeEnabled(
       _ node: NSNumber,
-      resolver: @escaping RCTPromiseResolveBlock,
-      rejecter: @escaping RCTPromiseRejectBlock
+      resolve resolver: @escaping RCTPromiseResolveBlock,
+      reject rejecter: @escaping RCTPromiseRejectBlock
   ) {
-      getBarkoderView(node: node) { barkoderView in
+      getBarkoderView(node: node, rejecter: rejecter) { barkoderView in
           resolver(barkoderView.config?.decoderConfig?.qrMicro.dpmMode == 1 ? true : false)
       }
   }
@@ -980,7 +952,7 @@ class BarkoderReactNativeViewManager: RCTViewManager {
   @objc
   func setQrMicroDpmModeEnabled(
       _ node: NSNumber,
-      arg: Bool
+      enabled arg: Bool
   ) {
       getBarkoderView(node: node) { barkoderView in
         barkoderView.config?.decoderConfig?.qrMicro.dpmMode = arg ? 1 : 0
@@ -990,10 +962,10 @@ class BarkoderReactNativeViewManager: RCTViewManager {
   @objc
   func isIdDocumentMasterChecksumEnabled(
       _ node: NSNumber,
-      resolver: @escaping RCTPromiseResolveBlock,
-      rejecter: @escaping RCTPromiseRejectBlock
+      resolve resolver: @escaping RCTPromiseResolveBlock,
+      reject rejecter: @escaping RCTPromiseRejectBlock
   ) {
-      getBarkoderView(node: node) { barkoderView in
+      getBarkoderView(node: node, rejecter: rejecter) { barkoderView in
           resolver(barkoderView.config?.decoderConfig?.idDocument.masterChecksum.rawValue == 1 ? true : false)
       }
   }
@@ -1001,7 +973,7 @@ class BarkoderReactNativeViewManager: RCTViewManager {
   @objc
   func setIdDocumentMasterChecksumEnabled(
       _ node: NSNumber,
-      arg: Bool
+      enabled arg: Bool
   ) {
       getBarkoderView(node: node) { barkoderView in
           barkoderView.config?.decoderConfig?.idDocument.masterChecksum = StandardChecksum(rawValue: arg == true ? 1 : 0)
@@ -1011,10 +983,10 @@ class BarkoderReactNativeViewManager: RCTViewManager {
     @objc
     func isUpcEanDeblurEnabled(
         _ node: NSNumber,
-        resolver: @escaping RCTPromiseResolveBlock,
-        rejecter: @escaping RCTPromiseRejectBlock
+        resolve resolver: @escaping RCTPromiseResolveBlock,
+        reject rejecter: @escaping RCTPromiseRejectBlock
     ) {
-        getBarkoderView(node: node) { barkoderView in
+        getBarkoderView(node: node, rejecter: rejecter) { barkoderView in
             resolver(barkoderView.config?.decoderConfig?.upcEanDeblur)
         }
     }
@@ -1022,7 +994,7 @@ class BarkoderReactNativeViewManager: RCTViewManager {
     @objc
     func setUpcEanDeblurEnabled(
         _ node: NSNumber,
-        arg: Bool
+        enabled arg: Bool
     ) {
         getBarkoderView(node: node) { barkoderView in
             barkoderView.config?.decoderConfig?.upcEanDeblur = arg
@@ -1032,7 +1004,7 @@ class BarkoderReactNativeViewManager: RCTViewManager {
   @objc
   func setUPCEexpandToUPCA(
       _ node: NSNumber,
-      arg: Bool
+      enabled arg: Bool
   ) {
       getBarkoderView(node: node) { barkoderView in
         barkoderView.config?.decoderConfig?.upcE.expandToUPCA = arg
@@ -1042,7 +1014,7 @@ class BarkoderReactNativeViewManager: RCTViewManager {
   @objc
   func setUPCE1expandToUPCA(
       _ node: NSNumber,
-      arg: Bool
+      enabled arg: Bool
   ) {
       getBarkoderView(node: node) { barkoderView in
         barkoderView.config?.decoderConfig?.upcE1.expandToUPCA = arg
@@ -1052,10 +1024,10 @@ class BarkoderReactNativeViewManager: RCTViewManager {
     @objc
     func isMisshaped1DEnabled(
         _ node: NSNumber,
-        resolver: @escaping RCTPromiseResolveBlock,
-        rejecter: @escaping RCTPromiseRejectBlock
+        resolve resolver: @escaping RCTPromiseResolveBlock,
+        reject rejecter: @escaping RCTPromiseRejectBlock
     ) {
-        getBarkoderView(node: node) { barkoderView in
+        getBarkoderView(node: node, rejecter: rejecter) { barkoderView in
             resolver(barkoderView.config?.decoderConfig?.enableMisshaped1D)
         }
     }
@@ -1063,7 +1035,7 @@ class BarkoderReactNativeViewManager: RCTViewManager {
     @objc
     func setEnableMisshaped1DEnabled(
         _ node: NSNumber,
-        arg: Bool
+        enabled arg: Bool
     ) {
         getBarkoderView(node: node) { barkoderView in
             barkoderView.config?.decoderConfig?.enableMisshaped1D = arg
@@ -1073,7 +1045,7 @@ class BarkoderReactNativeViewManager: RCTViewManager {
     @objc
     func setBarcodeThumbnailOnResultEnabled(
         _ node: NSNumber,
-        arg: Bool
+        enabled arg: Bool
     ) {
         getBarkoderView(node: node) { barkoderView in
             barkoderView.config?.barcodeThumbnailOnResult = arg
@@ -1083,10 +1055,10 @@ class BarkoderReactNativeViewManager: RCTViewManager {
     @objc
     func isBarcodeThumbnailOnResultEnabled(
         _ node: NSNumber,
-        resolver: @escaping RCTPromiseResolveBlock,
-        rejecter: @escaping RCTPromiseRejectBlock
+        resolve resolver: @escaping RCTPromiseResolveBlock,
+        reject rejecter: @escaping RCTPromiseRejectBlock
     ) {
-        getBarkoderView(node: node) { barkoderView in
+        getBarkoderView(node: node, rejecter: rejecter) { barkoderView in
             resolver(barkoderView.config?.barcodeThumbnailOnResult)
         }
     }
@@ -1094,7 +1066,7 @@ class BarkoderReactNativeViewManager: RCTViewManager {
     @objc
     func setThresholdBetweenDuplicatesScans(
         _ node: NSNumber,
-        arg: NSNumber
+        thresholdBetweenDuplicatesScans arg: NSNumber
     ) {
         getBarkoderView(node: node) { barkoderView in
             barkoderView.config?.thresholdBetweenDuplicatesScans = Int(truncating: arg)
@@ -1104,21 +1076,105 @@ class BarkoderReactNativeViewManager: RCTViewManager {
     @objc
     func getThresholdBetweenDuplicatesScans(
         _ node: NSNumber,
-        resolver: @escaping RCTPromiseResolveBlock,
-        rejecter: @escaping RCTPromiseRejectBlock
+        resolve resolver: @escaping RCTPromiseResolveBlock,
+        reject rejecter: @escaping RCTPromiseRejectBlock
     ) {
-        getBarkoderView(node: node) { barkoderView in
+        getBarkoderView(node: node, rejecter: rejecter) { barkoderView in
             resolver(barkoderView.config?.thresholdBetweenDuplicatesScans)
         }
     }
     
     @objc
-    func getMulticodeCachingEnabled(
+    func setResultConfirmationCount(
         _ node: NSNumber,
-        resolver: @escaping RCTPromiseResolveBlock,
-        rejecter: @escaping RCTPromiseRejectBlock
+        resultConfirmationCount arg: NSNumber
     ) {
         getBarkoderView(node: node) { barkoderView in
+            barkoderView.config?.resultConfirmationCount = Int(truncating: arg)
+        }
+    }
+    
+    @objc
+    func getResultConfirmationCount(
+        _ node: NSNumber,
+        resolve resolver: @escaping RCTPromiseResolveBlock,
+        reject rejecter: @escaping RCTPromiseRejectBlock
+    ) {
+        getBarkoderView(node: node, rejecter: rejecter) { barkoderView in
+            resolver(barkoderView.config?.resultConfirmationCount)
+        }
+    }
+    
+    @objc
+    func setResultConfirmationTimeoutMs(
+        _ node: NSNumber,
+        resultConfirmationTimeoutMs arg: NSNumber
+    ) {
+        getBarkoderView(node: node) { barkoderView in
+            barkoderView.config?.resultConfirmationTimeoutMs = Int(truncating: arg)
+        }
+    }
+    
+    @objc
+    func getResultConfirmationTimeoutMs(
+        _ node: NSNumber,
+        resolve resolver: @escaping RCTPromiseResolveBlock,
+        reject rejecter: @escaping RCTPromiseRejectBlock
+    ) {
+        getBarkoderView(node: node, rejecter: rejecter) { barkoderView in
+            resolver(barkoderView.config?.resultConfirmationTimeoutMs)
+        }
+    }
+    
+    @objc
+    func setResultConfirmationMinDurationMs(
+        _ node: NSNumber,
+        resultConfirmationMinDurationMs arg: NSNumber
+    ) {
+        getBarkoderView(node: node) { barkoderView in
+            barkoderView.config?.resultConfirmationMinDurationMs = Int(truncating: arg)
+        }
+    }
+
+  @objc
+  func setResultConfirmationResetOnNewBarcodeMs(
+    _ node: NSNumber,
+    resetMs arg: NSNumber
+  ) {
+    getBarkoderView(node: node) { barkoderView in
+      barkoderView.config?.resultConfirmationResetOnNewBarcodeMs = arg.intValue
+    }
+  }
+    
+    @objc
+    func getResultConfirmationMinDurationMs(
+        _ node: NSNumber,
+        resolve resolver: @escaping RCTPromiseResolveBlock,
+        reject rejecter: @escaping RCTPromiseRejectBlock
+    ) {
+        getBarkoderView(node: node, rejecter: rejecter) { barkoderView in
+            resolver(barkoderView.config?.resultConfirmationMinDurationMs)
+        }
+    }
+
+  @objc
+  func getResultConfirmationResetOnNewBarcodeMs(
+    _ node: NSNumber,
+    resolve resolver: @escaping RCTPromiseResolveBlock,
+    reject rejecter: @escaping RCTPromiseRejectBlock
+  ) {
+    getBarkoderView(node: node, rejecter: rejecter) { barkoderView in
+      resolver(barkoderView.config?.resultConfirmationResetOnNewBarcodeMs)
+    }
+  }
+    
+    @objc
+    func getMulticodeCachingEnabled(
+        _ node: NSNumber,
+        resolve resolver: @escaping RCTPromiseResolveBlock,
+        reject rejecter: @escaping RCTPromiseRejectBlock
+    ) {
+        getBarkoderView(node: node, rejecter: rejecter) { barkoderView in
             resolver(barkoderView.config?.getMulticodeCachingEnabled())
         }
     }
@@ -1126,10 +1182,10 @@ class BarkoderReactNativeViewManager: RCTViewManager {
     @objc
     func getMulticodeCachingDuration(
         _ node: NSNumber,
-        resolver: @escaping RCTPromiseResolveBlock,
-        rejecter: @escaping RCTPromiseRejectBlock
+        resolve resolver: @escaping RCTPromiseResolveBlock,
+        reject rejecter: @escaping RCTPromiseRejectBlock
     ) {
-        getBarkoderView(node: node) { barkoderView in
+        getBarkoderView(node: node, rejecter: rejecter) { barkoderView in
             resolver(barkoderView.config?.getMulticodeCachingDuration())
         }
     }
@@ -1137,10 +1193,10 @@ class BarkoderReactNativeViewManager: RCTViewManager {
     @objc
     func isVINRestrictionsEnabled(
         _ node: NSNumber,
-        resolver: @escaping RCTPromiseResolveBlock,
-        rejecter: @escaping RCTPromiseRejectBlock
+        resolve resolver: @escaping RCTPromiseResolveBlock,
+        reject rejecter: @escaping RCTPromiseRejectBlock
     ) {
-        getBarkoderView(node: node) { barkoderView in
+        getBarkoderView(node: node, rejecter: rejecter) { barkoderView in
             resolver(barkoderView.config?.decoderConfig?.enableVINRestrictions)
         }
     }
@@ -1148,7 +1204,7 @@ class BarkoderReactNativeViewManager: RCTViewManager {
     @objc
     func setEnableVINRestrictions(
         _ node: NSNumber,
-        arg: Bool
+        enabled arg: Bool
     ) {
         getBarkoderView(node: node) { barkoderView in
             barkoderView.config?.decoderConfig?.enableVINRestrictions = arg
@@ -1161,14 +1217,20 @@ class BarkoderReactNativeViewManager: RCTViewManager {
     @objc
     func isBarcodeTypeEnabled(
         _ node: NSNumber,
-        arg: NSNumber,
-        resolver: @escaping RCTPromiseResolveBlock,
-        rejecter: @escaping RCTPromiseRejectBlock
+        barcodeType arg: NSNumber,
+        resolve resolver: @escaping RCTPromiseResolveBlock,
+        reject rejecter: @escaping RCTPromiseRejectBlock
     ) {
-        guard let index = arg as? UInt32 else { return }
+        guard let index = arg as? UInt32 else {
+          self.handleBarkoderError(BarkoderReactNativeErrors.BARCODE_TYPE_NOT_SUPPORTED, rejecter: rejecter)
+          return
+        }
 
-        getBarkoderView(node: node) { barkoderView in
-            guard let decoderConfig = barkoderView.config?.decoderConfig else { return }
+        getBarkoderView(node: node, rejecter: rejecter) { barkoderView in
+            guard let decoderConfig = barkoderView.config?.decoderConfig else {
+              self.handleBarkoderError(BarkoderReactNativeErrors.CALL_FAILED, rejecter: rejecter)
+              return
+            }
             
             guard let specificConfig = SpecificConfig(decoderType: .init(rawValue: index)) else {
                 self.handleBarkoderError(BarkoderReactNativeErrors.BARKODER_CONFIG_IS_NOT_VALID, rejecter: rejecter)
@@ -1269,7 +1331,7 @@ class BarkoderReactNativeViewManager: RCTViewManager {
     @objc
     func setBarcodeTypeEnabled(
         _ node: NSNumber,
-        arg: NSNumber,
+        barcodeType arg: NSNumber,
         enabled: Bool
     ) {
         guard let index = arg as? UInt32 else { return }
@@ -1373,17 +1435,24 @@ class BarkoderReactNativeViewManager: RCTViewManager {
     @objc
     func getBarcodeTypeLengthRange(
         _ node: NSNumber,
-        arg: NSNumber,
-        resolver: @escaping RCTPromiseResolveBlock,
-        rejecter: @escaping RCTPromiseRejectBlock
+        barcodeType arg: NSNumber,
+        resolve resolver: @escaping RCTPromiseResolveBlock,
+        reject rejecter: @escaping RCTPromiseRejectBlock
     ) {
-        guard let index = arg as? UInt32 else { return }
+        guard let index = arg as? UInt32 else {
+          self.handleBarkoderError(BarkoderReactNativeErrors.BARCODE_TYPE_NOT_SUPPORTED, rejecter: rejecter)
+          return
+        }
 
-        getBarkoderView(node: node) { barkoderView in
-            guard let decoderConfig = barkoderView.config?.decoderConfig else { return }
+        getBarkoderView(node: node, rejecter: rejecter) { barkoderView in
+            guard let decoderConfig = barkoderView.config?.decoderConfig else {
+              self.handleBarkoderError(BarkoderReactNativeErrors.CALL_FAILED, rejecter: rejecter)
+              return
+            }
             
             guard let specificConfig = SpecificConfig(decoderType: .init(rawValue: index)) else {
-                return
+              self.handleBarkoderError(BarkoderReactNativeErrors.BARCODE_TYPE_NOT_SUPPORTED, rejecter: rejecter)
+              return
             }
             
             switch specificConfig.decoderType() {
@@ -1408,11 +1477,11 @@ class BarkoderReactNativeViewManager: RCTViewManager {
     @objc
     func setBarcodeTypeLengthRange(
         _ node: NSNumber,
-        arg: NSNumber,
+        barcodeType arg: NSNumber,
         min: NSNumber,
         max: NSNumber,
-        resolver: @escaping RCTPromiseResolveBlock,
-        rejecter: @escaping RCTPromiseRejectBlock
+        resolve resolver: @escaping RCTPromiseResolveBlock,
+        reject rejecter: @escaping RCTPromiseRejectBlock
     ) {
         guard let index = arg as? UInt32 else {
             self.handleBarkoderError(BarkoderReactNativeErrors.LENGTH_RANGE_NOT_VALID, rejecter: rejecter)
@@ -1426,11 +1495,15 @@ class BarkoderReactNativeViewManager: RCTViewManager {
             return
         }
         
-        getBarkoderView(node: node) { barkoderView in
-            guard let decoderConfig = barkoderView.config?.decoderConfig else { return }
+        getBarkoderView(node: node, rejecter: rejecter) { barkoderView in
+            guard let decoderConfig = barkoderView.config?.decoderConfig else {
+              self.handleBarkoderError(BarkoderReactNativeErrors.CALL_FAILED, rejecter: rejecter)
+              return
+            }
 
             guard let specificConfig = SpecificConfig(decoderType: .init(rawValue: index)) else {
-                return
+              self.handleBarkoderError(BarkoderReactNativeErrors.BARCODE_TYPE_NOT_SUPPORTED, rejecter: rejecter)
+              return
             }
             switch specificConfig.decoderType() {
             case Code128:
@@ -1478,9 +1551,9 @@ class BarkoderReactNativeViewManager: RCTViewManager {
     @objc
     func configureBarkoder(
         _ node: NSNumber,
-        arg: NSString,
-        resolver: @escaping RCTPromiseResolveBlock,
-        rejecter: @escaping RCTPromiseRejectBlock
+        configJson arg: NSString,
+        resolve resolver: @escaping RCTPromiseResolveBlock,
+        reject rejecter: @escaping RCTPromiseRejectBlock
     ) {
         let barkoderConfigAsJsonString = arg as String
         
@@ -1522,8 +1595,11 @@ class BarkoderReactNativeViewManager: RCTViewManager {
             return
         }
         
-        getBarkoderView(node: node) { barkoderView in
-            guard let barkoderConfig = barkoderView.config else { return }
+        getBarkoderView(node: node, rejecter: rejecter) { barkoderView in
+            guard let barkoderConfig = barkoderView.config else {
+              self.handleBarkoderError(BarkoderReactNativeErrors.CALL_FAILED, rejecter: rejecter)
+              return
+            }
             
             BarkoderHelper.applyConfigSettingsFromJson(
                 barkoderConfig,
@@ -1543,10 +1619,10 @@ class BarkoderReactNativeViewManager: RCTViewManager {
   @objc
   func getScanningIndicatorColorHex(
       _ node: NSNumber,
-      resolver: @escaping RCTPromiseResolveBlock,
-      rejecter: @escaping RCTPromiseRejectBlock
+      resolve resolver: @escaping RCTPromiseResolveBlock,
+      reject rejecter: @escaping RCTPromiseRejectBlock
   ) {
-      getBarkoderView(node: node) { barkoderView in
+      getBarkoderView(node: node, rejecter: rejecter) { barkoderView in
         resolver(barkoderView.config?.scanningIndicatorColor.toHex())
       }
   }
@@ -1554,9 +1630,9 @@ class BarkoderReactNativeViewManager: RCTViewManager {
   @objc
   func setScanningIndicatorColor(
       _ node: NSNumber,
-      arg: NSString,
-      resolver: @escaping RCTPromiseResolveBlock,
-      rejecter: @escaping RCTPromiseRejectBlock
+      hexColor arg: NSString,
+      resolve resolver: @escaping RCTPromiseResolveBlock,
+      reject rejecter: @escaping RCTPromiseRejectBlock
   ) {
       guard let uiColor = Util.initColorWith(hexString: arg as String) else  {
           self.handleBarkoderError(BarkoderReactNativeErrors.COLOR_NOT_SET, rejecter: rejecter)
@@ -1564,7 +1640,7 @@ class BarkoderReactNativeViewManager: RCTViewManager {
           return
       }
       
-      getBarkoderView(node: node) { barkoderView in
+      getBarkoderView(node: node, rejecter: rejecter) { barkoderView in
         barkoderView.config?.scanningIndicatorColor = uiColor
           resolver(true)
       }
@@ -1573,10 +1649,10 @@ class BarkoderReactNativeViewManager: RCTViewManager {
   @objc
   func getScanningIndicatorWidth(
       _ node: NSNumber,
-      resolver: @escaping RCTPromiseResolveBlock,
-      rejecter: @escaping RCTPromiseRejectBlock
+      resolve resolver: @escaping RCTPromiseResolveBlock,
+      reject rejecter: @escaping RCTPromiseRejectBlock
   ) {
-      getBarkoderView(node: node) { barkoderView in
+      getBarkoderView(node: node, rejecter: rejecter) { barkoderView in
         resolver(barkoderView.config?.scanningIndicatorWidth)
       }
   }
@@ -1584,7 +1660,7 @@ class BarkoderReactNativeViewManager: RCTViewManager {
   @objc
   func setScanningIndicatorWidth(
       _ node: NSNumber,
-      arg: NSNumber
+      lineWidth arg: NSNumber
   ) {
       getBarkoderView(node: node) { barkoderView in
         barkoderView.config?.scanningIndicatorWidth = Float(truncating: arg)
@@ -1594,10 +1670,10 @@ class BarkoderReactNativeViewManager: RCTViewManager {
   @objc
   func getScanningIndicatorAnimation(
       _ node: NSNumber,
-      resolver: @escaping RCTPromiseResolveBlock,
-      rejecter: @escaping RCTPromiseRejectBlock
+      resolve resolver: @escaping RCTPromiseResolveBlock,
+      reject rejecter: @escaping RCTPromiseRejectBlock
   ) {
-      getBarkoderView(node: node) { barkoderView in
+      getBarkoderView(node: node, rejecter: rejecter) { barkoderView in
         resolver(barkoderView.config?.scanningIndicatorAnimation)
       }
   }
@@ -1605,7 +1681,7 @@ class BarkoderReactNativeViewManager: RCTViewManager {
   @objc
   func setScanningIndicatorAnimation(
       _ node: NSNumber,
-      arg: NSNumber
+      animation arg: NSNumber
   ) {
       getBarkoderView(node: node) { barkoderView in
         barkoderView.config?.scanningIndicatorAnimation = Int(truncating: arg)
@@ -1615,10 +1691,10 @@ class BarkoderReactNativeViewManager: RCTViewManager {
   @objc
   func isScanningIndicatorAlwaysVisible(
     _ node: NSNumber,
-    resolver: @escaping RCTPromiseResolveBlock,
-    rejecter: @escaping RCTPromiseRejectBlock
+    resolve resolver: @escaping RCTPromiseResolveBlock,
+    reject rejecter: @escaping RCTPromiseRejectBlock
   ) {
-    getBarkoderView(node: node) { barkoderView in
+    getBarkoderView(node: node, rejecter: rejecter) { barkoderView in
       resolver(barkoderView.config?.scanningIndicatorAlwaysVisible)
     }
   }
@@ -1626,7 +1702,7 @@ class BarkoderReactNativeViewManager: RCTViewManager {
   @objc
   func setScanningIndicatorAlwaysVisible(
     _ node: NSNumber,
-    arg: Bool
+    value arg: Bool
   ) {
     getBarkoderView(node: node) { barkoderView in
       barkoderView.config?.scanningIndicatorAlwaysVisible = arg
@@ -1636,8 +1712,8 @@ class BarkoderReactNativeViewManager: RCTViewManager {
   @objc
   func setCustomOption(
     _ node: NSNumber,
-    arg: NSString,
-    intvalue: NSNumber
+    option arg: NSString,
+    value intvalue: NSNumber
   ) {
     
     getBarkoderView(node: node) { barkoderView in
@@ -1648,7 +1724,7 @@ class BarkoderReactNativeViewManager: RCTViewManager {
   @objc
   func setDynamicExposure(
       _ node: NSNumber,
-      arg: NSNumber
+      intensity arg: NSNumber
   ) {
       getBarkoderView(node: node) { barkoderView in
         barkoderView.setDynamicExposure(Int(truncating: arg))
@@ -1656,9 +1732,21 @@ class BarkoderReactNativeViewManager: RCTViewManager {
   }
   
   @objc
+  func setExposureCompensationSequence(
+      _ node: NSNumber,
+      values arg: NSArray
+  ) {
+      let values = arg.compactMap { ($0 as? NSNumber)?.floatValue }
+      
+      getBarkoderView(node: node) { barkoderView in
+        barkoderView.setExposureCompensationSequence(values)
+      }
+  }
+  
+  @objc
   func setCentricFocusAndExposure(
     _ node: NSNumber,
-    arg: Bool
+    value arg: Bool
   ) {
     getBarkoderView(node: node) { barkoderView in
       barkoderView.setCentricFocusAndExposure(arg)
@@ -1668,7 +1756,7 @@ class BarkoderReactNativeViewManager: RCTViewManager {
   @objc
   func setEnableComposite(
       _ node: NSNumber,
-      arg: NSNumber
+      value arg: NSNumber
   ) {
       getBarkoderView(node: node) { barkoderView in
         barkoderView.config?.decoderConfig?.enableComposite = Int32(truncating: arg)
@@ -1678,7 +1766,7 @@ class BarkoderReactNativeViewManager: RCTViewManager {
   @objc
   func setVideoStabilization(
     _ node: NSNumber,
-    arg: Bool
+    value arg: Bool
   ) {
     getBarkoderView(node: node) { barkoderView in
       barkoderView.setVideoStabilization(arg)
@@ -1688,9 +1776,9 @@ class BarkoderReactNativeViewManager: RCTViewManager {
   @objc
   func setCamera(
     _ node: NSNumber,
-    arg: NSNumber,
-    resolver: @escaping RCTPromiseResolveBlock,
-    rejecter: @escaping RCTPromiseRejectBlock
+    value arg: NSNumber,
+    resolve resolver: @escaping RCTPromiseResolveBlock,
+    reject rejecter: @escaping RCTPromiseRejectBlock
   ) {
     
     guard let cameraPosition = BarkoderView.BarkoderCameraPosition(rawValue: Int(truncating: arg as NSNumber)) else {
@@ -1699,7 +1787,7 @@ class BarkoderReactNativeViewManager: RCTViewManager {
       return
     }
     
-    getBarkoderView(node: node) { barkoderView in
+    getBarkoderView(node: node, rejecter: rejecter) { barkoderView in
       barkoderView.setCamera(cameraPosition)
       
       resolver(true)
@@ -1709,7 +1797,7 @@ class BarkoderReactNativeViewManager: RCTViewManager {
   @objc
   func setShowDuplicatesLocations(
     _ node: NSNumber,
-    arg: Bool
+    value arg: Bool
   ) {
       getBarkoderView(node: node) { barkoderView in
           barkoderView.config?.showDuplicatesLocations = arg
@@ -1719,7 +1807,7 @@ class BarkoderReactNativeViewManager: RCTViewManager {
   @objc
   func setARMode(
     _ node: NSNumber,
-    arg: NSNumber
+    value arg: NSNumber
   ) {
     guard let mode = BarkoderARMode(rawValue: Int(truncating: arg)) else { return }
     getBarkoderView(node: node) { barkoderView in
@@ -1730,7 +1818,7 @@ class BarkoderReactNativeViewManager: RCTViewManager {
   @objc
   func setARResultDisappearanceDelayMs(
     _ node: NSNumber,
-    arg: NSNumber
+    value arg: NSNumber
   ) {
     getBarkoderView(node: node) { barkoderView in
       barkoderView.config?.arConfig.resultDisappearanceDelayMs = arg.intValue
@@ -1740,7 +1828,7 @@ class BarkoderReactNativeViewManager: RCTViewManager {
   @objc
   func setARLocationTransitionSpeed(
     _ node: NSNumber,
-    arg: NSNumber
+    value arg: NSNumber
   ) {
     getBarkoderView(node: node) { barkoderView in
       barkoderView.config?.arConfig.locationTransitionSpeed = arg.floatValue
@@ -1750,7 +1838,7 @@ class BarkoderReactNativeViewManager: RCTViewManager {
   @objc
   func setAROverlayRefresh(
     _ node: NSNumber,
-    arg: NSNumber
+    value arg: NSNumber
   ) {
     guard let mode = BarkoderAROverlayRefresh(rawValue: Int(truncating: arg)) else { return }
     getBarkoderView(node: node) { barkoderView in
@@ -1761,16 +1849,16 @@ class BarkoderReactNativeViewManager: RCTViewManager {
   @objc
   func setARSelectedLocationColor(
     _ node: NSNumber,
-    arg: NSString,
-    resolver: @escaping RCTPromiseResolveBlock,
-    rejecter: @escaping RCTPromiseRejectBlock
+    hexColor arg: NSString,
+    resolve resolver: @escaping RCTPromiseResolveBlock,
+    reject rejecter: @escaping RCTPromiseRejectBlock
   ) {
     guard let uiColor = Util.initColorWith(hexString: arg as String) else  {
       self.handleBarkoderError(BarkoderReactNativeErrors.COLOR_NOT_SET, rejecter: rejecter)
       return
     }
 
-    getBarkoderView(node: node) { barkoderView in
+    getBarkoderView(node: node, rejecter: rejecter) { barkoderView in
       barkoderView.config?.arConfig.selectedLocationColor = uiColor
       resolver(true)
     }
@@ -1779,16 +1867,16 @@ class BarkoderReactNativeViewManager: RCTViewManager {
   @objc
   func setARNonSelectedLocationColor(
     _ node: NSNumber,
-    arg: NSString,
-    resolver: @escaping RCTPromiseResolveBlock,
-    rejecter: @escaping RCTPromiseRejectBlock
+    hexColor arg: NSString,
+    resolve resolver: @escaping RCTPromiseResolveBlock,
+    reject rejecter: @escaping RCTPromiseRejectBlock
   ) {
     guard let uiColor = Util.initColorWith(hexString: arg as String) else  {
       self.handleBarkoderError(BarkoderReactNativeErrors.COLOR_NOT_SET, rejecter: rejecter)
       return
     }
 
-    getBarkoderView(node: node) { barkoderView in
+    getBarkoderView(node: node, rejecter: rejecter) { barkoderView in
       barkoderView.config?.arConfig.nonSelectedLocationColor = uiColor
       resolver(true)
     }
@@ -1797,7 +1885,7 @@ class BarkoderReactNativeViewManager: RCTViewManager {
   @objc
   func setARSelectedLocationLineWidth(
     _ node: NSNumber,
-    arg: NSNumber
+    value arg: NSNumber
   ) {
     getBarkoderView(node: node) { barkoderView in
       barkoderView.config?.arConfig.selectedLocationLineWidth = arg.floatValue
@@ -1807,7 +1895,7 @@ class BarkoderReactNativeViewManager: RCTViewManager {
   @objc
   func setARNonSelectedLocationLineWidth(
     _ node: NSNumber,
-    arg: NSNumber
+    value arg: NSNumber
   ) {
     getBarkoderView(node: node) { barkoderView in
       barkoderView.config?.arConfig.nonSelectedLocationLineWidth = arg.floatValue
@@ -1817,7 +1905,7 @@ class BarkoderReactNativeViewManager: RCTViewManager {
   @objc
   func setARLocationType(
     _ node: NSNumber,
-    arg: NSNumber
+    value arg: NSNumber
   ) {
     guard let type = BarkoderARLocationType(rawValue: Int(truncating: arg)) else { return }
     getBarkoderView(node: node) { barkoderView in
@@ -1828,7 +1916,7 @@ class BarkoderReactNativeViewManager: RCTViewManager {
   @objc
   func setARDoubleTapToFreezeEnabled(
     _ node: NSNumber,
-    arg: Bool
+    enabled arg: Bool
   ) {
     getBarkoderView(node: node) { barkoderView in
       barkoderView.config?.arConfig.doubleTapToFreezeEnabled = arg
@@ -1838,7 +1926,7 @@ class BarkoderReactNativeViewManager: RCTViewManager {
   @objc
   func setARImageResultEnabled(
     _ node: NSNumber,
-    arg: Bool
+    enabled arg: Bool
   ) {
     getBarkoderView(node: node) { barkoderView in
       barkoderView.config?.arConfig.imageResultEnabled = arg
@@ -1848,7 +1936,7 @@ class BarkoderReactNativeViewManager: RCTViewManager {
   @objc
   func setARBarcodeThumbnailOnResultEnabled(
     _ node: NSNumber,
-    arg: Bool
+    enabled arg: Bool
   ) {
     getBarkoderView(node: node) { barkoderView in
       barkoderView.config?.arConfig.barcodeThumbnailOnResult = arg
@@ -1858,7 +1946,7 @@ class BarkoderReactNativeViewManager: RCTViewManager {
   @objc
   func setARResultLimit(
     _ node: NSNumber,
-    arg: NSNumber
+    value arg: NSNumber
   ) {
     getBarkoderView(node: node) { barkoderView in
       barkoderView.config?.arConfig.resultLimit = arg.intValue
@@ -1868,7 +1956,7 @@ class BarkoderReactNativeViewManager: RCTViewManager {
   @objc
   func setARContinueScanningOnLimit(
     _ node: NSNumber,
-    arg: Bool
+    value arg: Bool
   ) {
     getBarkoderView(node: node) { barkoderView in
       barkoderView.config?.arConfig.continueScanningOnLimit = arg
@@ -1878,7 +1966,7 @@ class BarkoderReactNativeViewManager: RCTViewManager {
   @objc
   func setAREmitResultsAtSessionEndOnly(
     _ node: NSNumber,
-    arg: Bool
+    value arg: Bool
   ) {
     getBarkoderView(node: node) { barkoderView in
       barkoderView.config?.arConfig.emitResultsAtSessionEndOnly = arg
@@ -1888,7 +1976,7 @@ class BarkoderReactNativeViewManager: RCTViewManager {
   @objc
   func setARReturnOnlyMatchedResults(
     _ node: NSNumber,
-    arg: Bool
+    value arg: Bool
   ) {
     getBarkoderView(node: node) { barkoderView in
       barkoderView.config?.arConfig.returnOnlyMatchedResults = arg
@@ -1898,7 +1986,7 @@ class BarkoderReactNativeViewManager: RCTViewManager {
   @objc
   func setARDisplayOnlyMatchedResults(
     _ node: NSNumber,
-    arg: Bool
+    value arg: Bool
   ) {
     getBarkoderView(node: node) { barkoderView in
       barkoderView.config?.arConfig.displayOnlyMatchedResults = arg
@@ -1908,7 +1996,7 @@ class BarkoderReactNativeViewManager: RCTViewManager {
   @objc
   func setARHeaderHeight(
     _ node: NSNumber,
-    arg: NSNumber
+    value arg: NSNumber
   ) {
     getBarkoderView(node: node) { barkoderView in
       barkoderView.config?.arConfig.headerHeight = arg.floatValue
@@ -1918,7 +2006,7 @@ class BarkoderReactNativeViewManager: RCTViewManager {
   @objc
   func setARHeaderShowMode(
     _ node: NSNumber,
-    arg: NSNumber
+    value arg: NSNumber
   ) {
     guard let mode = BarkoderARHeaderShowMode(rawValue: Int(truncating: arg)) else { return }
     getBarkoderView(node: node) { barkoderView in
@@ -1929,7 +2017,7 @@ class BarkoderReactNativeViewManager: RCTViewManager {
   @objc
   func setARHeaderMaxTextHeight(
     _ node: NSNumber,
-    arg: NSNumber
+    value arg: NSNumber
   ) {
     getBarkoderView(node: node) { barkoderView in
       barkoderView.config?.arConfig.headerMaxTextHeight = arg.floatValue
@@ -1939,7 +2027,7 @@ class BarkoderReactNativeViewManager: RCTViewManager {
   @objc
   func setARHeaderMinTextHeight(
     _ node: NSNumber,
-    arg: NSNumber
+    value arg: NSNumber
   ) {
     getBarkoderView(node: node) { barkoderView in
       barkoderView.config?.arConfig.headerMinTextHeight = arg.floatValue
@@ -1949,16 +2037,16 @@ class BarkoderReactNativeViewManager: RCTViewManager {
   @objc
   func setARHeaderTextColorSelected(
     _ node: NSNumber,
-    arg: NSString,
-    resolver: @escaping RCTPromiseResolveBlock,
-    rejecter: @escaping RCTPromiseRejectBlock
+    hexColor arg: NSString,
+    resolve resolver: @escaping RCTPromiseResolveBlock,
+    reject rejecter: @escaping RCTPromiseRejectBlock
   ) {
     guard let uiColor = Util.initColorWith(hexString: arg as String) else  {
       self.handleBarkoderError(BarkoderReactNativeErrors.COLOR_NOT_SET, rejecter: rejecter)
       return
     }
 
-    getBarkoderView(node: node) { barkoderView in
+    getBarkoderView(node: node, rejecter: rejecter) { barkoderView in
       barkoderView.config?.arConfig.headerTextColorSelected = uiColor
       resolver(true)
     }
@@ -1967,16 +2055,16 @@ class BarkoderReactNativeViewManager: RCTViewManager {
   @objc
   func setARHeaderTextColorNonSelected(
     _ node: NSNumber,
-    arg: NSString,
-    resolver: @escaping RCTPromiseResolveBlock,
-    rejecter: @escaping RCTPromiseRejectBlock
+    hexColor arg: NSString,
+    resolve resolver: @escaping RCTPromiseResolveBlock,
+    reject rejecter: @escaping RCTPromiseRejectBlock
   ) {
     guard let uiColor = Util.initColorWith(hexString: arg as String) else  {
       self.handleBarkoderError(BarkoderReactNativeErrors.COLOR_NOT_SET, rejecter: rejecter)
       return
     }
 
-    getBarkoderView(node: node) { barkoderView in
+    getBarkoderView(node: node, rejecter: rejecter) { barkoderView in
       barkoderView.config?.arConfig.headerTextColorNonSelected = uiColor
       resolver(true)
     }
@@ -1985,7 +2073,7 @@ class BarkoderReactNativeViewManager: RCTViewManager {
   @objc
   func setARHeaderHorizontalTextMargin(
     _ node: NSNumber,
-    arg: NSNumber
+    value arg: NSNumber
   ) {
     getBarkoderView(node: node) { barkoderView in
       barkoderView.config?.arConfig.headerHorizontalTextMargin = arg.floatValue
@@ -1995,7 +2083,7 @@ class BarkoderReactNativeViewManager: RCTViewManager {
   @objc
   func setARHeaderVerticalTextMargin(
     _ node: NSNumber,
-    arg: NSNumber
+    value arg: NSNumber
   ) {
     getBarkoderView(node: node) { barkoderView in
       barkoderView.config?.arConfig.headerVerticalTextMargin = arg.floatValue
@@ -2005,7 +2093,7 @@ class BarkoderReactNativeViewManager: RCTViewManager {
   @objc
   func setARHeaderTextFormat(
     _ node: NSNumber,
-    arg: NSString
+    value arg: NSString
   ) {
     getBarkoderView(node: node) { barkoderView in
       barkoderView.config?.arConfig.headerTextFormat = arg as String
@@ -2026,7 +2114,8 @@ class BarkoderReactNativeViewManager: RCTViewManager {
     useCustomIcon: NSNumber,
     customIcon: NSString
   ) {
-    getBarkoderView(node: node) { barkoderView in
+    getReactNativeView(node: node) { rnView in
+      let barkoderView = rnView.barkoderView
       
       let position = NSValue(cgPoint: CGPoint(
         x: CGFloat(truncating: positionX),
@@ -2043,10 +2132,8 @@ class BarkoderReactNativeViewManager: RCTViewManager {
       
       let customImage = Util.image(fromBase64: customIcon as String)
       
-      let onClose: (() -> Void) = {
-          if let eventEmitter = self.bridge.module(for: BarkoderEmitter.self) as? BarkoderEmitter {
-              eventEmitter.sendCloseButtonTappedEvent()
-          }
+      let onClose: (() -> Void) = { [weak rnView] in
+          rnView?.sendCloseButtonTapped()
       }
       
       barkoderView.configureCloseButton(
@@ -2168,14 +2255,18 @@ class BarkoderReactNativeViewManager: RCTViewManager {
   }
   
   @objc
-  func selectVisibleBarcodes(_ node: NSNumber) {
+  func selectVisibleBarcodes(
+      _ node: NSNumber
+  ) {
       getBarkoderView(node: node) { barkoderView in
           barkoderView.selectVisibleBarcodes()
       }
   }
   
   @objc
-  func resetARCache(_ node: NSNumber) {
+  func resetARCache(
+      _ node: NSNumber
+  ) {
       getBarkoderView(node: node) { barkoderView in
           barkoderView.resetARCache()
       }
@@ -2184,20 +2275,20 @@ class BarkoderReactNativeViewManager: RCTViewManager {
   @objc
   func getShowDuplicatesLocations(
     _ node: NSNumber,
-    resolver: @escaping RCTPromiseResolveBlock,
-    rejecter: @escaping RCTPromiseRejectBlock
+    resolve resolver: @escaping RCTPromiseResolveBlock,
+    reject rejecter: @escaping RCTPromiseRejectBlock
   ) {
-    getBarkoderView(node: node) { barkoderView in
+    getBarkoderView(node: node, rejecter: rejecter) { barkoderView in
       resolver(barkoderView.config?.showDuplicatesLocations)
     }
   }
   
   @objc func getARMode(
     _ node: NSNumber,
-    resolver: @escaping RCTPromiseResolveBlock,
-    rejecter: @escaping RCTPromiseRejectBlock
+    resolve resolver: @escaping RCTPromiseResolveBlock,
+    reject rejecter: @escaping RCTPromiseRejectBlock
   ) {
-    getBarkoderView(node: node) { barkoderView in
+    getBarkoderView(node: node, rejecter: rejecter) { barkoderView in
       resolver(barkoderView.config?.arConfig.arMode.rawValue)
     }
   }
@@ -2205,10 +2296,10 @@ class BarkoderReactNativeViewManager: RCTViewManager {
   @objc
   func getARResultDisappearanceDelayMs(
     _ node: NSNumber,
-    resolver: @escaping RCTPromiseResolveBlock,
-    rejecter: @escaping RCTPromiseRejectBlock
+    resolve resolver: @escaping RCTPromiseResolveBlock,
+    reject rejecter: @escaping RCTPromiseRejectBlock
   ) {
-    getBarkoderView(node: node) { barkoderView in
+    getBarkoderView(node: node, rejecter: rejecter) { barkoderView in
       resolver(barkoderView.config?.arConfig.resultDisappearanceDelayMs)
     }
   }
@@ -2216,10 +2307,10 @@ class BarkoderReactNativeViewManager: RCTViewManager {
   @objc
   func getARLocationTransitionSpeed(
     _ node: NSNumber,
-    resolver: @escaping RCTPromiseResolveBlock,
-    rejecter: @escaping RCTPromiseRejectBlock
+    resolve resolver: @escaping RCTPromiseResolveBlock,
+    reject rejecter: @escaping RCTPromiseRejectBlock
   ) {
-    getBarkoderView(node: node) { barkoderView in
+    getBarkoderView(node: node, rejecter: rejecter) { barkoderView in
       resolver(barkoderView.config?.arConfig.locationTransitionSpeed)
     }
   }
@@ -2227,10 +2318,10 @@ class BarkoderReactNativeViewManager: RCTViewManager {
   @objc
   func getAROverlayRefresh(
     _ node: NSNumber,
-    resolver: @escaping RCTPromiseResolveBlock,
-    rejecter: @escaping RCTPromiseRejectBlock
+    resolve resolver: @escaping RCTPromiseResolveBlock,
+    reject rejecter: @escaping RCTPromiseRejectBlock
   ) {
-    getBarkoderView(node: node) { barkoderView in
+    getBarkoderView(node: node, rejecter: rejecter) { barkoderView in
       resolver(barkoderView.config?.arConfig.overlayRefresh.rawValue)
     }
   }
@@ -2238,10 +2329,10 @@ class BarkoderReactNativeViewManager: RCTViewManager {
   @objc
   func getARSelectedLocationColor(
     _ node: NSNumber,
-    resolver: @escaping RCTPromiseResolveBlock,
-    rejecter: @escaping RCTPromiseRejectBlock
+    resolve resolver: @escaping RCTPromiseResolveBlock,
+    reject rejecter: @escaping RCTPromiseRejectBlock
   ) {
-    getBarkoderView(node: node) { barkoderView in
+    getBarkoderView(node: node, rejecter: rejecter) { barkoderView in
       resolver(barkoderView.config?.arConfig.selectedLocationColor.toHex())
     }
   }
@@ -2249,10 +2340,10 @@ class BarkoderReactNativeViewManager: RCTViewManager {
   @objc
   func getARNonSelectedLocationColor(
     _ node: NSNumber,
-    resolver: @escaping RCTPromiseResolveBlock,
-    rejecter: @escaping RCTPromiseRejectBlock
+    resolve resolver: @escaping RCTPromiseResolveBlock,
+    reject rejecter: @escaping RCTPromiseRejectBlock
   ) {
-    getBarkoderView(node: node) { barkoderView in
+    getBarkoderView(node: node, rejecter: rejecter) { barkoderView in
       resolver(barkoderView.config?.arConfig.nonSelectedLocationColor.toHex())
     }
   }
@@ -2260,10 +2351,10 @@ class BarkoderReactNativeViewManager: RCTViewManager {
   @objc
   func getARSelectedLocationLineWidth(
     _ node: NSNumber,
-    resolver: @escaping RCTPromiseResolveBlock,
-    rejecter: @escaping RCTPromiseRejectBlock
+    resolve resolver: @escaping RCTPromiseResolveBlock,
+    reject rejecter: @escaping RCTPromiseRejectBlock
   ) {
-    getBarkoderView(node: node) { barkoderView in
+    getBarkoderView(node: node, rejecter: rejecter) { barkoderView in
       resolver(barkoderView.config?.arConfig.selectedLocationLineWidth)
     }
   }
@@ -2271,10 +2362,10 @@ class BarkoderReactNativeViewManager: RCTViewManager {
   @objc
   func getARNonSelectedLocationLineWidth(
     _ node: NSNumber,
-    resolver: @escaping RCTPromiseResolveBlock,
-    rejecter: @escaping RCTPromiseRejectBlock
+    resolve resolver: @escaping RCTPromiseResolveBlock,
+    reject rejecter: @escaping RCTPromiseRejectBlock
   ) {
-    getBarkoderView(node: node) { barkoderView in
+    getBarkoderView(node: node, rejecter: rejecter) { barkoderView in
       resolver(barkoderView.config?.arConfig.nonSelectedLocationLineWidth)
     }
   }
@@ -2282,10 +2373,10 @@ class BarkoderReactNativeViewManager: RCTViewManager {
   @objc
   func getARLocationType(
     _ node: NSNumber,
-    resolver: @escaping RCTPromiseResolveBlock,
-    rejecter: @escaping RCTPromiseRejectBlock
+    resolve resolver: @escaping RCTPromiseResolveBlock,
+    reject rejecter: @escaping RCTPromiseRejectBlock
   ) {
-    getBarkoderView(node: node) { barkoderView in
+    getBarkoderView(node: node, rejecter: rejecter) { barkoderView in
       resolver(barkoderView.config?.arConfig.locationType.rawValue)
     }
   }
@@ -2293,10 +2384,10 @@ class BarkoderReactNativeViewManager: RCTViewManager {
   @objc
   func isARDoubleTapToFreezeEnabled(
     _ node: NSNumber,
-    resolver: @escaping RCTPromiseResolveBlock,
-    rejecter: @escaping RCTPromiseRejectBlock
+    resolve resolver: @escaping RCTPromiseResolveBlock,
+    reject rejecter: @escaping RCTPromiseRejectBlock
   ) {
-    getBarkoderView(node: node) { barkoderView in
+    getBarkoderView(node: node, rejecter: rejecter) { barkoderView in
       resolver(barkoderView.config?.arConfig.doubleTapToFreezeEnabled)
     }
   }
@@ -2304,10 +2395,10 @@ class BarkoderReactNativeViewManager: RCTViewManager {
   @objc
   func isARImageResultEnabled(
     _ node: NSNumber,
-    resolver: @escaping RCTPromiseResolveBlock,
-    rejecter: @escaping RCTPromiseRejectBlock
+    resolve resolver: @escaping RCTPromiseResolveBlock,
+    reject rejecter: @escaping RCTPromiseRejectBlock
   ) {
-    getBarkoderView(node: node) { barkoderView in
+    getBarkoderView(node: node, rejecter: rejecter) { barkoderView in
       resolver(barkoderView.config?.arConfig.imageResultEnabled)
     }
   }
@@ -2315,10 +2406,10 @@ class BarkoderReactNativeViewManager: RCTViewManager {
   @objc
   func isARBarcodeThumbnailOnResultEnabled(
     _ node: NSNumber,
-    resolver: @escaping RCTPromiseResolveBlock,
-    rejecter: @escaping RCTPromiseRejectBlock
+    resolve resolver: @escaping RCTPromiseResolveBlock,
+    reject rejecter: @escaping RCTPromiseRejectBlock
   ) {
-    getBarkoderView(node: node) { barkoderView in
+    getBarkoderView(node: node, rejecter: rejecter) { barkoderView in
       resolver(barkoderView.config?.arConfig.barcodeThumbnailOnResult)
     }
   }
@@ -2326,10 +2417,10 @@ class BarkoderReactNativeViewManager: RCTViewManager {
   @objc
   func getARResultLimit(
     _ node: NSNumber,
-    resolver: @escaping RCTPromiseResolveBlock,
-    rejecter: @escaping RCTPromiseRejectBlock
+    resolve resolver: @escaping RCTPromiseResolveBlock,
+    reject rejecter: @escaping RCTPromiseRejectBlock
   ) {
-    getBarkoderView(node: node) { barkoderView in
+    getBarkoderView(node: node, rejecter: rejecter) { barkoderView in
       resolver(barkoderView.config?.arConfig.resultLimit)
     }
   }
@@ -2337,10 +2428,10 @@ class BarkoderReactNativeViewManager: RCTViewManager {
   @objc
   func getARContinueScanningOnLimit(
     _ node: NSNumber,
-    resolver: @escaping RCTPromiseResolveBlock,
-    rejecter: @escaping RCTPromiseRejectBlock
+    resolve resolver: @escaping RCTPromiseResolveBlock,
+    reject rejecter: @escaping RCTPromiseRejectBlock
   ) {
-    getBarkoderView(node: node) { barkoderView in
+    getBarkoderView(node: node, rejecter: rejecter) { barkoderView in
       resolver(barkoderView.config?.arConfig.continueScanningOnLimit)
     }
   }
@@ -2348,10 +2439,10 @@ class BarkoderReactNativeViewManager: RCTViewManager {
   @objc
   func getAREmitResultsAtSessionEndOnly(
     _ node: NSNumber,
-    resolver: @escaping RCTPromiseResolveBlock,
-    rejecter: @escaping RCTPromiseRejectBlock
+    resolve resolver: @escaping RCTPromiseResolveBlock,
+    reject rejecter: @escaping RCTPromiseRejectBlock
   ) {
-    getBarkoderView(node: node) { barkoderView in
+    getBarkoderView(node: node, rejecter: rejecter) { barkoderView in
       resolver(barkoderView.config?.arConfig.emitResultsAtSessionEndOnly)
     }
   }
@@ -2359,10 +2450,10 @@ class BarkoderReactNativeViewManager: RCTViewManager {
   @objc
   func getARReturnOnlyMatchedResults(
     _ node: NSNumber,
-    resolver: @escaping RCTPromiseResolveBlock,
-    rejecter: @escaping RCTPromiseRejectBlock
+    resolve resolver: @escaping RCTPromiseResolveBlock,
+    reject rejecter: @escaping RCTPromiseRejectBlock
   ) {
-    getBarkoderView(node: node) { barkoderView in
+    getBarkoderView(node: node, rejecter: rejecter) { barkoderView in
       resolver(barkoderView.config?.arConfig.returnOnlyMatchedResults)
     }
   }
@@ -2370,10 +2461,10 @@ class BarkoderReactNativeViewManager: RCTViewManager {
   @objc
   func getARDisplayOnlyMatchedResults(
     _ node: NSNumber,
-    resolver: @escaping RCTPromiseResolveBlock,
-    rejecter: @escaping RCTPromiseRejectBlock
+    resolve resolver: @escaping RCTPromiseResolveBlock,
+    reject rejecter: @escaping RCTPromiseRejectBlock
   ) {
-    getBarkoderView(node: node) { barkoderView in
+    getBarkoderView(node: node, rejecter: rejecter) { barkoderView in
       resolver(barkoderView.config?.arConfig.displayOnlyMatchedResults)
     }
   }
@@ -2381,10 +2472,10 @@ class BarkoderReactNativeViewManager: RCTViewManager {
   @objc
   func getARHeaderHeight(
     _ node: NSNumber,
-    resolver: @escaping RCTPromiseResolveBlock,
-    rejecter: @escaping RCTPromiseRejectBlock
+    resolve resolver: @escaping RCTPromiseResolveBlock,
+    reject rejecter: @escaping RCTPromiseRejectBlock
   ) {
-    getBarkoderView(node: node) { barkoderView in
+    getBarkoderView(node: node, rejecter: rejecter) { barkoderView in
       resolver(barkoderView.config?.arConfig.headerHeight)
     }
   }
@@ -2392,10 +2483,10 @@ class BarkoderReactNativeViewManager: RCTViewManager {
   @objc
   func getARHeaderShowMode(
     _ node: NSNumber,
-    resolver: @escaping RCTPromiseResolveBlock,
-    rejecter: @escaping RCTPromiseRejectBlock
+    resolve resolver: @escaping RCTPromiseResolveBlock,
+    reject rejecter: @escaping RCTPromiseRejectBlock
   ) {
-    getBarkoderView(node: node) { barkoderView in
+    getBarkoderView(node: node, rejecter: rejecter) { barkoderView in
       resolver(barkoderView.config?.arConfig.headerShowMode.rawValue)
     }
   }
@@ -2403,10 +2494,10 @@ class BarkoderReactNativeViewManager: RCTViewManager {
   @objc
   func getARHeaderMaxTextHeight(
     _ node: NSNumber,
-    resolver: @escaping RCTPromiseResolveBlock,
-    rejecter: @escaping RCTPromiseRejectBlock
+    resolve resolver: @escaping RCTPromiseResolveBlock,
+    reject rejecter: @escaping RCTPromiseRejectBlock
   ) {
-    getBarkoderView(node: node) { barkoderView in
+    getBarkoderView(node: node, rejecter: rejecter) { barkoderView in
       resolver(barkoderView.config?.arConfig.headerMaxTextHeight)
     }
   }
@@ -2414,10 +2505,10 @@ class BarkoderReactNativeViewManager: RCTViewManager {
   @objc
   func getARHeaderMinTextHeight(
     _ node: NSNumber,
-    resolver: @escaping RCTPromiseResolveBlock,
-    rejecter: @escaping RCTPromiseRejectBlock
+    resolve resolver: @escaping RCTPromiseResolveBlock,
+    reject rejecter: @escaping RCTPromiseRejectBlock
   ) {
-    getBarkoderView(node: node) { barkoderView in
+    getBarkoderView(node: node, rejecter: rejecter) { barkoderView in
       resolver(barkoderView.config?.arConfig.headerMinTextHeight)
     }
   }
@@ -2425,10 +2516,10 @@ class BarkoderReactNativeViewManager: RCTViewManager {
   @objc
   func getARHeaderTextColorSelected(
     _ node: NSNumber,
-    resolver: @escaping RCTPromiseResolveBlock,
-    rejecter: @escaping RCTPromiseRejectBlock
+    resolve resolver: @escaping RCTPromiseResolveBlock,
+    reject rejecter: @escaping RCTPromiseRejectBlock
   ) {
-    getBarkoderView(node: node) { barkoderView in
+    getBarkoderView(node: node, rejecter: rejecter) { barkoderView in
       resolver(barkoderView.config?.arConfig.headerTextColorSelected.toHex())
     }
   }
@@ -2436,10 +2527,10 @@ class BarkoderReactNativeViewManager: RCTViewManager {
   @objc
   func getARHeaderTextColorNonSelected(
     _ node: NSNumber,
-    resolver: @escaping RCTPromiseResolveBlock,
-    rejecter: @escaping RCTPromiseRejectBlock
+    resolve resolver: @escaping RCTPromiseResolveBlock,
+    reject rejecter: @escaping RCTPromiseRejectBlock
   ) {
-    getBarkoderView(node: node) { barkoderView in
+    getBarkoderView(node: node, rejecter: rejecter) { barkoderView in
       resolver(barkoderView.config?.arConfig.headerTextColorNonSelected.toHex())
     }
   }
@@ -2447,10 +2538,10 @@ class BarkoderReactNativeViewManager: RCTViewManager {
   @objc
   func getARHeaderHorizontalTextMargin(
     _ node: NSNumber,
-    resolver: @escaping RCTPromiseResolveBlock,
-    rejecter: @escaping RCTPromiseRejectBlock
+    resolve resolver: @escaping RCTPromiseResolveBlock,
+    reject rejecter: @escaping RCTPromiseRejectBlock
   ) {
-    getBarkoderView(node: node) { barkoderView in
+    getBarkoderView(node: node, rejecter: rejecter) { barkoderView in
       resolver(barkoderView.config?.arConfig.headerHorizontalTextMargin)
     }
   }
@@ -2458,10 +2549,10 @@ class BarkoderReactNativeViewManager: RCTViewManager {
   @objc
   func getARHeaderVerticalTextMargin(
     _ node: NSNumber,
-    resolver: @escaping RCTPromiseResolveBlock,
-    rejecter: @escaping RCTPromiseRejectBlock
+    resolve resolver: @escaping RCTPromiseResolveBlock,
+    reject rejecter: @escaping RCTPromiseRejectBlock
   ) {
-    getBarkoderView(node: node) { barkoderView in
+    getBarkoderView(node: node, rejecter: rejecter) { barkoderView in
       resolver(barkoderView.config?.arConfig.headerVerticalTextMargin)
     }
   }
@@ -2469,10 +2560,10 @@ class BarkoderReactNativeViewManager: RCTViewManager {
   @objc
   func getARHeaderTextFormat(
     _ node: NSNumber,
-    resolver: @escaping RCTPromiseResolveBlock,
-    rejecter: @escaping RCTPromiseRejectBlock
+    resolve resolver: @escaping RCTPromiseResolveBlock,
+    reject rejecter: @escaping RCTPromiseRejectBlock
   ) {
-    getBarkoderView(node: node) { barkoderView in
+    getBarkoderView(node: node, rejecter: rejecter) { barkoderView in
       resolver(barkoderView.config?.arConfig.headerTextFormat)
     }
   }
@@ -2480,10 +2571,10 @@ class BarkoderReactNativeViewManager: RCTViewManager {
   @objc
   func getPowerSavingMode(
       _ node: NSNumber,
-      resolver: @escaping RCTPromiseResolveBlock,
-      rejecter: @escaping RCTPromiseRejectBlock
+      resolve resolver: @escaping RCTPromiseResolveBlock,
+      reject rejecter: @escaping RCTPromiseRejectBlock
   ) {
-      getBarkoderView(node: node) { barkoderView in
+      getBarkoderView(node: node, rejecter: rejecter) { barkoderView in
         resolver(barkoderView.config?.powerSavingMode)
       }
   }
@@ -2491,7 +2582,7 @@ class BarkoderReactNativeViewManager: RCTViewManager {
   @objc
   func setPowerSavingMode(
       _ node: NSNumber,
-      arg: NSNumber
+      powerSavingMode arg: NSNumber
   ) {
       getBarkoderView(node: node) { barkoderView in
         barkoderView.config?.powerSavingMode = Int(truncating: arg)
@@ -2501,114 +2592,120 @@ class BarkoderReactNativeViewManager: RCTViewManager {
   @objc
   func getDeviceId(
     _ node: NSNumber,
-    resolver: @escaping RCTPromiseResolveBlock,
-    rejecter: @escaping RCTPromiseRejectBlock
+    resolve resolver: @escaping RCTPromiseResolveBlock,
+    reject rejecter: @escaping RCTPromiseRejectBlock
   ) {
-    getBarkoderView(node: node) { barkoderView in
+    getBarkoderView(node: node, rejecter: rejecter) { barkoderView in
       resolver(barkoderView.config?.decoderConfig?.getDeviceId())
     }
   }
-        
+
+    // There's no iOS counterpart of Android's log switch
+    @objc
+    func showLogMessages(
+        _ node: NSNumber,
+        show: Bool
+    ) {
+    }
+
 }
 
-private extension BarkoderReactNativeViewManager {
-    
-    func getBarkoderView(node: NSNumber, completion: @escaping (BarkoderView) -> Void) {
+private extension BarkoderReactNativeModule {
+
+    // The BarkoderReactNativeView of this tag, on the main thread. A promise method passes its rejecter, so a view
+    // that is already gone rejects with BARKODER_VIEW_DESTROYED (code 1, as on Android) instead of never answering
+    func getReactNativeView(node: NSNumber, rejecter: RCTPromiseRejectBlock? = nil, completion: @escaping (BarkoderReactNativeView) -> Void) {
         DispatchQueue.main.async {
-            guard let rnComponent = self.bridge.uiManager.view(forReactTag: node) as? BarkoderReactNativeView else {
+            let view = self.viewRegistry_DEPRECATED?.view(forReactTag: node) ?? self.bridge?.uiManager.view(forReactTag: node)
+
+            guard let rnView = self.findReactNativeView(in: view) else {
+                if let rejecter = rejecter {
+                    self.handleBarkoderError(BarkoderReactNativeErrors.BARKODER_VIEW_DESTROYED, rejecter: rejecter)
+                }
                 return
             }
-            
-            completion(rnComponent.barkoderView)
+
+            completion(rnView)
         }
     }
-    
+
+    func getBarkoderView(node: NSNumber, rejecter: RCTPromiseRejectBlock? = nil, completion: @escaping (BarkoderView) -> Void) {
+        getReactNativeView(node: node, rejecter: rejecter) { rnView in
+            completion(rnView.barkoderView)
+        }
+    }
+
+    // The tag's view is the BarkoderReactNativeView itself in the Old Architecture. In the New Architecture it's
+    // the Fabric component view (or the interop view) whose contentView is ours; React Native may move that content
+    // view into a container (e.g. RN 0.77+ with overflow hidden and a shadow), so read contentView, then search
+    func findReactNativeView(in view: UIView?) -> BarkoderReactNativeView? {
+        guard let view = view else {
+            return nil
+        }
+
+        if let rnView = view as? BarkoderReactNativeView {
+            return rnView
+        }
+
+        if view.responds(to: NSSelectorFromString("contentView")),
+           let rnView = view.value(forKey: "contentView") as? BarkoderReactNativeView {
+            return rnView
+        }
+
+        for subview in view.subviews {
+            if let rnView = findReactNativeView(in: subview) {
+                return rnView
+            }
+        }
+
+        return nil
+    }
+
     func handleBarkoderError(_ barkoderError: BarkoderReactNativeErrors, rejecter: @escaping RCTPromiseRejectBlock, error: Error? = nil) {
         rejecter(barkoderError.errorCode, barkoderError.errorMessage, error)
     }
-    
+
 }
 
-class BarkoderReactNativeView: UIView {
-    
-    var barkoderView: BarkoderView!
-    var bridge: RCTBridge
-    
-    @objc var licenseKey: String = "" {
-        didSet {
-            DispatchQueue.main.async {
-                self.barkoderView.config = BarkoderConfig(licenseKey: self.licenseKey) { _ in
-                    print("License Info: \(Config.getLicenseInfo())")
-                    guard let eventEmitter = self.bridge.module(for: BarkoderEmitter.self) as? BarkoderEmitter else {
-                        return
-                    }
+// Answers one scanImage call through its own promise, so the image result never
+// reaches the camera scan's result listener (BarkoderHelper keeps it alive until it answers)
+private class ImageScanResultDelegate: NSObject, BarkoderResultDelegate {
 
-                    eventEmitter.configDidFinish()
-                }
-            }
-        }
-    }
-    
-    init(frame: CGRect, bridge: RCTBridge) {
-        self.bridge = bridge
-        
-        super.init(frame: frame)
-        
-        barkoderView = BarkoderView(frame: frame)
-        
-        addSubview(barkoderView)
-        
-        barkoderView.translatesAutoresizingMaskIntoConstraints = false
-        barkoderView.leadingAnchor.constraint(equalTo: leadingAnchor).isActive = true
-        barkoderView.trailingAnchor.constraint(equalTo: trailingAnchor).isActive = true
-        barkoderView.topAnchor.constraint(equalTo: topAnchor).isActive = true
-        barkoderView.bottomAnchor.constraint(equalTo: bottomAnchor).isActive = true
-    }
-    
-    required init?(coder: NSCoder) {
-        fatalError("init(coder:) has not been implemented")
-    }
-    
-    static func requiresMainQueueSetup() -> Bool {
-        return true
-    }
-    
-}
+    private let resolver: RCTPromiseResolveBlock
 
-extension BarkoderReactNativeViewManager: BarkoderResultDelegate {
-    
+    init(resolver: @escaping RCTPromiseResolveBlock) {
+        self.resolver = resolver
+    }
+
     func scanningFinished(_ decoderResults: [DecoderResult], thumbnails: [UIImage]?, image: UIImage?) {
-        guard let eventEmitter = self.bridge.module(for: BarkoderEmitter.self) as? BarkoderEmitter,
-              let barkoderResultsToJsonString = Util.barkoderResultsToJsonString(decoderResults, thumbnails: thumbnails, image: image) else {
+        guard let barkoderResultsToJsonString = Util.barkoderResultsToJsonString(decoderResults, thumbnails: thumbnails, image: image) else {
             return
         }
 
-        eventEmitter.sendDataToReactNative(data: barkoderResultsToJsonString)
+        resolver(barkoderResultsToJsonString)
     }
-    
+
 }
 
 extension UIColor {
     
     func toHex() -> String? {
-        guard let components = cgColor.components, components.count >= 3 else {
+        // getRed also converts grayscale colors (like the default black and white), whose cgColor has
+        // only a white and an alpha component
+        var red: CGFloat = 0
+        var green: CGFloat = 0
+        var blue: CGFloat = 0
+        var alpha: CGFloat = 0
+        guard getRed(&red, green: &green, blue: &blue, alpha: &alpha) else {
             return nil
-        }
-        
-        let red = Float(components[0])
-        let green = Float(components[1])
-        let blue = Float(components[2])
-        var alpha: Float = 0
-        if components.count >= 4 {
-            alpha = Float(components[3])
         }
         
         let hexString = String(
             format: "#%02lX%02lX%02lX%02lX",
-            lroundf(alpha * 255),
-            lroundf(red * 255),
-            lroundf(green * 255),
-            lroundf(blue * 255)
+            lroundf(Float(alpha) * 255),
+            lroundf(Float(red) * 255),
+            lroundf(Float(green) * 255),
+            lroundf(Float(blue) * 255)
         )
         
         return hexString

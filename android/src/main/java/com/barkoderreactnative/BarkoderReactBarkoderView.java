@@ -4,9 +4,17 @@ import android.content.Context;
 import android.util.AttributeSet;
 
 import com.barkoder.BarkoderView;
+import com.facebook.react.uimanager.ThemedReactContext;
 
 @SuppressWarnings("unused")
 class BarkoderReactBarkoderView extends BarkoderView {
+
+  // React context of the view (the view itself may be created with the Activity), set by the view manager
+  ThemedReactContext reactContext;
+
+  // The licenseKey this view's BarkoderConfig was made with, set by the view manager
+  boolean licenseKeySet;
+  String licenseKey;
 
   private final Runnable measureAndLayout = () -> {
     measure(

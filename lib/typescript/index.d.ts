@@ -14,6 +14,7 @@ type BarkoderReactNativeProps = {
     style: ViewStyle;
     onBarkoderViewCreated: BarkoderViewCreated;
     ref?: React.RefObject<BarkoderView>;
+    /** @deprecated Not used any more; kept so existing code still compiles */
     onDataReturned?: DataReturned;
     onBarkoderConfigCreated?: BarkoderConfigCreated;
     onCloseButtonTapped?: () => void;
@@ -24,29 +25,27 @@ type BarkoderReactNativeProps = {
 export declare class BarkoderView extends React.Component<BarkoderReactNativeProps> {
     private _myRef;
     private _barkoder;
-    private _eventEmitter;
-    constructor(props: BarkoderReactNativeProps);
-    componentWillUnmount(): void;
-    private startConfigurationEmitter;
-    private _onDataReturned;
     private _onBarkoderConfigCreated;
+    private _onBarkoderResult;
     private _onCloseButtonTapped;
-    render(): JSX.Element;
+    componentWillUnmount(): void;
+    render(): React.ReactElement;
 }
 interface ResultCallback {
     (result: Barkoder.BarkoderResult): void;
 }
 export declare class Barkoder {
     private _barkoderViewRef;
-    private _promisesMap;
-    private _promiseRequestId;
     private _resultCallback;
-    private _eventEmitter;
     private _closeCallback?;
-    constructor(barkoderViewRef: React.RefObject<BarkoderView>);
-    private _dispatchCommand;
-    onDataReturned(event: any): void;
-    private startScanningEventEmmitter;
+    constructor(barkoderViewRef: React.RefObject<any>);
+    private _native;
+    /** @deprecated Not used any more (results and answers arrive by themselves); kept so existing code still compiles */
+    onDataReturned(_event: any): void;
+    private _findViewTag;
+    private _call;
+    private _run;
+    _emitResultFromNative: (data: string) => void;
     /**
      * Registers a callback to handle the Close Button tap event during scanning.
      * The callback will be triggered whenever the user presses the Close Button.
@@ -533,6 +532,46 @@ export declare class Barkoder {
      */
     getThresholdBetweenDuplicatesScans(): Promise<number>;
     /**
+     * Sets how many times the same barcode must be detected before it is returned. Default value is 1.
+     * @param resultConfirmationCount - The number of detections required before a barcode is returned.
+     */
+    setResultConfirmationCount(resultConfirmationCount: number): void;
+    /**
+     * Retrieves how many times the same barcode must be detected before it is returned.
+     * @returns {Promise<number>} A promise that resolves with the number of detections required before a barcode is returned.
+     */
+    getResultConfirmationCount(): Promise<number>;
+    /**
+     * Sets the time window (in milliseconds) in which the confirmation detections must occur. Default value is 3000.
+     * @param resultConfirmationTimeoutMs - The confirmation time window in milliseconds.
+     */
+    setResultConfirmationTimeoutMs(resultConfirmationTimeoutMs: number): void;
+    /**
+     * Retrieves the time window (in milliseconds) in which the confirmation detections must occur.
+     * @returns {Promise<number>} A promise that resolves with the confirmation time window in milliseconds.
+     */
+    getResultConfirmationTimeoutMs(): Promise<number>;
+    /**
+     * Sets the minimum time (in milliseconds) a barcode must stay in view before it is returned. Default value is 0.
+     * @param resultConfirmationMinDurationMs - The minimum confirmation duration in milliseconds.
+     */
+    setResultConfirmationMinDurationMs(resultConfirmationMinDurationMs: number): void;
+    /**
+     * With result confirmation on: a barcode still being confirmed starts its confirmation over when another barcode is read and it hasn't been read for this many milliseconds. 0 turns it off (default).
+     * @param resetMs - The time in milliseconds.
+     */
+    setResultConfirmationResetOnNewBarcodeMs(resetMs: number): void;
+    /**
+     * Retrieves the minimum time (in milliseconds) a barcode must stay in view before it is returned.
+     * @returns {Promise<number>} A promise that resolves with the minimum confirmation duration in milliseconds.
+     */
+    getResultConfirmationMinDurationMs(): Promise<number>;
+    /**
+     * Retrieves the time (in milliseconds) after which a barcode still being confirmed starts its confirmation over when another barcode is read.
+     * @returns A promise that resolves with the time (in milliseconds) after which a barcode still being confirmed starts its confirmation over when another barcode is read.
+     */
+    getResultConfirmationResetOnNewBarcodeMs(): Promise<number>;
+    /**
      * Checks if the barcode thumbnail on result is enabled.
      * @returns {Promise<boolean>} A promise that resolves with a boolean indicating whether the barcode thumbnail on result is enabled.
      */
@@ -616,9 +655,14 @@ export declare class Barkoder {
     setCustomOption(string: String, int: number): void;
     /**
      * Sets the camera's exposure dynamically based on the provided intensity, cycling through predefined compensation values.
-     * @param intesnity - The integer value for the exposure intensity.
+     * @param intensity - The integer value for the exposure intensity.
      */
-    setDynamicExposure(intesnity: number): void;
+    setDynamicExposure(intensity: number): void;
+    /**
+     * Cycles through the supplied exposure compensation values.
+     * @param values - Exposure compensation offsets, such as [-1, 0, 1]. An empty array stops cycling and resets compensation to zero.
+     */
+    setExposureCompensationSequence(values: number[]): void;
     /**
      * Sets the camera to use the center of the viewfinder for focus and exposure.
      * @param value - A boolean indicating whether the center of the viewfinder should be used.
@@ -987,17 +1031,15 @@ export declare class Barkoder {
     */
     getDeviceId(): Promise<string>;
     showLogMessages(show: boolean): void;
-    private isIos;
-    private isAndroid;
 }
 export declare namespace Barkoder {
-    enum DecodingSpeed {
+    export enum DecodingSpeed {
         fast = 0,
         normal = 1,
         slow = 2,
         rigorous = 3
     }
-    enum FormattingType {
+    export enum FormattingType {
         disabled = 0,
         automatic = 1,
         gs1 = 2,
@@ -1005,7 +1047,7 @@ export declare namespace Barkoder {
         sadl = 4,
         bcbp = 5
     }
-    enum MsiChecksumType {
+    export enum MsiChecksumType {
         disabled = 0,
         mod10 = 1,
         mod11 = 2,
@@ -1014,51 +1056,51 @@ export declare namespace Barkoder {
         mod11IBM = 5,
         mod1110IBM = 6
     }
-    enum Code39ChecksumType {
+    export enum Code39ChecksumType {
         disabled = 0,
         enabled = 1
     }
-    enum Code11ChecksumType {
+    export enum Code11ChecksumType {
         disabled = 0,
         single = 1,
         double = 2
     }
-    enum BarkoderCameraPosition {
+    export enum BarkoderCameraPosition {
         BACK = 0,
         FRONT = 1
     }
-    enum BarkoderResolution {
+    export enum BarkoderResolution {
         HD = 0,
         FHD = 1,
         UHD = 2
     }
-    enum BarkoderRoiCenterMark {
+    export enum BarkoderRoiCenterMark {
         none = 0,
         crosshair = 1,
         point = 2
     }
-    enum BarkoderARMode {
+    export enum BarkoderARMode {
         off = 0,
         interactiveDisabled = 1,
         interactiveEnabled = 2,
         nonInteractive = 3,
         matchFilter = 4
     }
-    enum BarkoderAROverlayRefresh {
+    export enum BarkoderAROverlayRefresh {
         smooth = 0,
         normal = 1
     }
-    enum BarkoderARLocationType {
+    export enum BarkoderARLocationType {
         none = 0,
         tight = 1,
         boundingBox = 2
     }
-    enum BarkoderARHeaderShowMode {
+    export enum BarkoderARHeaderShowMode {
         never = 0,
         always = 1,
         onSelected = 2
     }
-    enum BarcodeType {
+    export enum BarcodeType {
         aztec = 0,
         aztecCompact = 1,
         qr = 2,
@@ -1101,7 +1143,7 @@ export declare namespace Barkoder {
         maxiCode = 39,
         ocrText = 40
     }
-    class BarkoderConfig {
+    export class BarkoderConfig {
         locationLineColor?: string;
         locationLineWidth?: number;
         roiLineColor?: string;
@@ -1123,12 +1165,18 @@ export declare namespace Barkoder {
         powerSavingMode?: number;
         beepOnSuccessEnabled?: boolean;
         vibrateOnSuccessEnabled?: boolean;
+        thresholdBetweenDuplicatesScans?: number;
+        showDuplicatesLocations?: boolean;
+        resultConfirmationCount?: number;
+        resultConfirmationTimeoutMs?: number;
+        resultConfirmationMinDurationMs?: number;
+        resultConfirmationResetOnNewBarcodeMs?: number;
         decoder?: DekoderConfig;
         arConfig?: BarkoderARConfig;
         constructor(config: Partial<BarkoderConfig>);
         toJsonString(): string;
     }
-    class DekoderConfig {
+    export class DekoderConfig {
         aztec?: BarcodeConfig;
         aztecCompact?: BarcodeConfig;
         qr?: QRBarcodeConfig;
@@ -1307,7 +1355,7 @@ export declare namespace Barkoder {
             } | undefined;
         };
     }
-    class BarkoderARConfig {
+    export class BarkoderARConfig {
         arMode?: BarkoderARMode;
         resultDisappearanceDelayMs?: number;
         locationTransitionSpeed?: number;
@@ -1364,17 +1412,17 @@ export declare namespace Barkoder {
             headerTextFormat: string | undefined;
         };
     }
-    class BarcodeConfig {
+    export class BarcodeConfig {
         enabled?: boolean;
         constructor(config: Partial<BarcodeConfig>);
         toMap(): {
             enabled: boolean | undefined;
         };
     }
-    class BarcodeConfigWithLength {
+    export class BarcodeConfigWithLength {
         enabled?: boolean;
-        private minLength?;
-        private maxLength?;
+        minLength?: number;
+        maxLength?: number;
         constructor(config: Partial<BarcodeConfigWithLength>);
         toMap(): {
             enabled: boolean | undefined;
@@ -1383,10 +1431,10 @@ export declare namespace Barkoder {
         };
         setLengthRange(minLength: number, maxLength: number): void;
     }
-    class MSIBarcodeConfig {
+    export class MSIBarcodeConfig {
         enabled?: boolean;
-        private minLength?;
-        private maxLength?;
+        minLength?: number;
+        maxLength?: number;
         checksum?: MsiChecksumType;
         constructor(config: Partial<MSIBarcodeConfig>);
         toMap(): {
@@ -1394,10 +1442,10 @@ export declare namespace Barkoder {
         };
         setLengthRange(minLength: number, maxLength: number): void;
     }
-    class Code39BarcodeConfig {
+    export class Code39BarcodeConfig {
         enabled?: boolean;
-        private minLength?;
-        private maxLength?;
+        minLength?: number;
+        maxLength?: number;
         checksum?: Code39ChecksumType;
         constructor(config: Partial<Code39BarcodeConfig>);
         toMap(): {
@@ -1405,10 +1453,10 @@ export declare namespace Barkoder {
         };
         setLengthRange(minLength: number, maxLength: number): void;
     }
-    class Code11BarcodeConfig {
+    export class Code11BarcodeConfig {
         enabled?: boolean;
-        private minLength?;
-        private maxLength?;
+        minLength?: number;
+        maxLength?: number;
         checksum?: Code11ChecksumType;
         constructor(config: Partial<Code11BarcodeConfig>);
         toMap(): {
@@ -1416,34 +1464,34 @@ export declare namespace Barkoder {
         };
         setLengthRange(minLength: number, maxLength: number): void;
     }
-    class BarcodeConfigWithDpmMode {
+    export class BarcodeConfigWithDpmMode {
         enabled?: boolean;
         dpmMode?: number;
-        private minLength?;
-        private maxLength?;
+        minLength?: number;
+        maxLength?: number;
         constructor(config: Partial<BarcodeConfigWithDpmMode>);
         toMap(): {
             [key: string]: any;
         };
         setLengthRange(minLength: number, maxLength: number): void;
     }
-    class QRBarcodeConfig {
+    export class QRBarcodeConfig {
         enabled?: boolean;
         dpmMode?: number;
         multiPartMerge?: boolean;
-        private minLength?;
-        private maxLength?;
+        minLength?: number;
+        maxLength?: number;
         constructor(config: Partial<QRBarcodeConfig>);
         toMap(): {
             [key: string]: any;
         };
         setLengthRange(minLength: number, maxLength: number): void;
     }
-    enum IdDocumentMasterChecksumType {
+    export enum IdDocumentMasterChecksumType {
         disabled = 0,
         enabled = 1
     }
-    class IdDocumentBarcodeConfig {
+    export class IdDocumentBarcodeConfig {
         enabled?: boolean;
         masterChecksum?: IdDocumentMasterChecksumType;
         constructor(config: Partial<IdDocumentBarcodeConfig>);
@@ -1451,7 +1499,7 @@ export declare namespace Barkoder {
             [key: string]: any;
         };
     }
-    class GeneralSettings {
+    export class GeneralSettings {
         threadsLimit?: number;
         decodingSpeed?: DecodingSpeed;
         roiX?: number;
@@ -1473,14 +1521,14 @@ export declare namespace Barkoder {
         };
         setROI(x: number, y: number, width: number, height: number): void;
     }
-    class BarkoderResult {
+    export class BarkoderResult {
         decoderResults: DecoderResult[];
         resultThumbnailsAsBase64?: string[] | null;
         resultImageAsBase64?: string | null;
         constructor(resultMap: Record<string, any>);
         private convertToBase64;
     }
-    class DecoderResult {
+    export class DecoderResult {
         barcodeType: number;
         barcodeTypeName: string;
         binaryDataAsBase64: string;
@@ -1500,11 +1548,13 @@ export declare namespace Barkoder {
         constructor(resultMap: Record<string, any>);
         private convertToBase64;
     }
-    class BarkoderError {
+    const BarkoderError_base: new (message?: string) => {};
+    export class BarkoderError extends BarkoderError_base {
         code: string;
         message: string;
         constructor(jsonString: string);
     }
+    export {};
 }
 export {};
 //# sourceMappingURL=index.d.ts.map

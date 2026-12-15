@@ -1,174 +1,84 @@
-# barKoder Barcode Scanner SDK for React Native
+# barKoder React Native Barcode Scanner SDK
 
-## Add an enterprise-grade barcode scanning engine in your React Native app 
+Add native, enterprise-grade barcode scanning to **React Native applications for Android and iOS** with the official barKoder React Native package. The plugin bridges React Native applications to the barKoder native scanning engine so developers can build fast barcode capture directly into logistics, retail, manufacturing, automotive, identity and inventory workflows.
 
-Integrating the [barKoder Barcode Scanner SDK](https://barkoder.com) into your Enterprise or Consumer-facing mobile apps will instantly transform your user's smarphones and tablets into rugged barcode scanning devices without the need to procure and maintain expensive and sluggish hardware devices that have a very short life span.
+barKoder supports common 1D and 2D symbologies together with advanced modes for difficult real-world barcodes, multi-code capture and specialized data capture.
 
-barKoder is a cutting-edge data capture solution built for modern enterprise use cases — delivering AI-powered computer vision, ultra-fast recognition, and industry-leading performance even in the most challenging real-world conditions.
+## Quick links
 
----------------------------------------------
-## Why barKoder?
+- **React Native Barcode Scanner SDK:** [https://barkoder.com/barcode-scanner-sdk/frameworks/react-native](https://barkoder.com/barcode-scanner-sdk/frameworks/react-native)
+- **npm package:** [https://www.npmjs.com/package/barkoder-react-native](https://www.npmjs.com/package/barkoder-react-native)
+- **Installation guide:** [https://barkoder.com/docs/v1/react-native/react-native-installation](https://barkoder.com/docs/v1/react-native/react-native-installation)
+- **Examples:** [https://barkoder.com/docs/v1/react-native/react-native-examples](https://barkoder.com/docs/v1/react-native/react-native-examples)
+- **API reference:** [https://barkoder.com/docs/v1/react-native/react-native-api-reference](https://barkoder.com/docs/v1/react-native/react-native-api-reference)
+- **Full demo app:** [https://github.com/barKoderSDK/barkoder-react-native-full-demo-app](https://github.com/barKoderSDK/barkoder-react-native-full-demo-app)
+- **Free trial:** [https://barkoder.com/trial](https://barkoder.com/trial)
 
-barKoder is a production-ready scanning engine trusted across industries such as:
- - Logistics & Supply Chain
- - Manufacturing & Direct Part Marking (DPM)
- - Retail & Self-Checkout
- - Automotive & VIN Capture
- - Identity Verification (MRZ + OCR)
+## Key capabilities
 
-### Key capabilities include:
+barKoder is designed for production barcode capture workflows where speed and decode reliability matter. Depending on the license and configuration, the SDK supports capabilities such as:
 
-- Proprietary CV-based decoding algorithms
-- Batch MultiScan (scan multiple barcodes at once)
-- Advanced DPM Data Matrix & QR Code mode
-- OCR-based MRZ & VIN scanning support
-- Augmented Reality (AR) barcode overlays
-- Offline scanning — no cloud dependency
-- Cross-platform SDK family (iOS, Android, Web, React Native, Flutter, MAUI, Capacitor, Cordova and Native Script)
+- 30+ 1D and 2D barcode symbologies, including QR Code, Data Matrix, PDF417, Code 128, Code 39, EAN/UPC, Aztec, DotCode and GS1 formats
+- [Direct Part Marking (DPM) scanning](https://barkoder.com/barcode-scanner-sdk/dpm) for difficult Data Matrix codes on metal, plastic and other industrial surfaces
+- [Batch MultiScan](https://barkoder.com/barcode-scanner-sdk/batch-multiscan) for decoding multiple barcodes in a single camera view
+- [VIN barcode scanning](https://barkoder.com/barcode-scanner-sdk/vin-scanning) for automotive workflows
+- [MRZ scanning](https://barkoder.com/barcode-scanner-sdk/mrz) for passports, ID cards and travel documents
+- Continuous scanning, image/gallery scanning and configurable regions of interest
+- Advanced decoding for damaged, deformed, low-quality and blurry barcodes
+- On-device scanning for normal mobile scanning workflows
 
---------------------------------------
-## Supported Barcode Symbologies
+For the complete feature set and platform-specific configuration options, use the official documentation linked below.
 
-barKoder supports 30+ symbologies including:
 
-1D - [Codabar](https://barkoder.com/barcode-types/codabar), [Code 11](https://barkoder.com/barcode-types/code-11), [Code 25](https://barkoder.com/barcode-types/code-25), [Code 32](https://barkoder.com/barcode-types/code-32), [Code 39](https://barkoder.com/barcode-types/code-39), [Code 93](https://barkoder.com/barcode-types/code-93), [Code 128](https://barkoder.com/barcode-types/code-128), [DataBar](https://barkoder.com/barcode-types/databar),  [EAN-8](https://barkoder.com/barcode-types/ean-upc-code), [EAN-13](https://barkoder.com/barcode-types/ean-upc-code), [GS1 Composite](https://barkoder.com/barcode-types/gs1-composite), [Interleaved 2 of 5](https://barkoder.com/barcode-types/code-25), [ITF-14](https://barkoder.com/barcode-types/code-25), [MSI Plessey](https://barkoder.com/barcode-types/msi-plessey), [Postal Barcodes](https://barkoder.com/barcode-types/postal-barcodes), [Telepen](https://barkoder.com/barcode-types/telepen), [UPC-A](https://barkoder.com/barcode-types/ean-upc-code) & [UPC-E](https://barkoder.com/barcode-types/ean-upc-code)
+## Installation
 
-2D - [Aztec Code](https://barkoder.com/barcode-types/aztec), [Aztec Compact](https://barkoder.com/barcode-types/aztec), [Data Matrix](https://barkoder.com/barcode-types/data-matrix), [PDF417](https://barkoder.com/barcode-types/pdf417), [MaxiCode](https://barkoder.com/barcode-types/maxicode), [Micro PDF417](https://barkoder.com/barcode-types/pdf417), [DotCode](https://barkoder.com/barcode-types/dotcode), [QR Code](https://barkoder.com/barcode-types/qr-code) & [Micro QR Code](https://barkoder.com/barcode-types/qr-code)
+Install from npm:
 
------------------------------------------
-## Demo Apps
+```bash
+npm install barkoder-react-native
+```
 
-Try barKoder in action:
+or Yarn:
 
-iOS Demo App:
-https://apps.apple.com/us/app/barkoder-scanner/id6443715409
+```bash
+yarn add barkoder-react-native
+```
 
-Android Demo App:
-https://play.google.com/store/apps/details?id=com.barkoder.demoscanner
+Import the plugin in your React Native code:
 
-------------------------------------------
-## Official React Native Documentation
+```javascript
+import { Barkoder, BarkoderView } from 'barkoder-react-native';
+```
 
-The React Native SDK is fully documented here:
+Complete the Android and iOS native setup described in the [React Native installation guide](https://barkoder.com/docs/v1/react-native/react-native-installation). Camera access requires the appropriate permissions on each platform; on iOS, include `NSCameraUsageDescription` in `Info.plist`.
 
-Installation Guide
+## Examples
 
-https://barkoder.com/docs/v1/react-native/react-native-installation
+Use the official resources for current integration patterns:
 
-General example
+- [React Native examples](https://barkoder.com/docs/v1/react-native/react-native-examples)
+- [React Native API reference](https://barkoder.com/docs/v1/react-native/react-native-api-reference)
+- [Full React Native demo app](https://github.com/barKoderSDK/barkoder-react-native-full-demo-app)
 
-https://barkoder.com/docs/v1/react-native/react-native-examples/general-example
+## Trial license
 
-React Native API Reference
+You can evaluate barKoder in your own application with a free trial license:
 
-https://barkoder.com/docs/v1/react-native/react-native-api-reference
+**[Get a free barKoder SDK trial](https://barkoder.com/trial)**
 
-React Native Examples
+The SDK can be initialized without a valid license for integration testing, but decoded results may be partially masked or marked as unlicensed. Use a valid trial or production license for complete results and licensed functionality.
 
-https://barkoder.com/docs/v1/react-native/react-native-examples
+Do not publish a trial license in a production application or public source repository.
 
-----------------------------------
-## Trial License
 
-If you run the barKoder Barcode Scanner SDK without a valid trial or production license, all results upon successful barcode scans will be partially masked by asterisks (*). You can get a trial license simply by [registering on the barKoder Portal](https://barkoder.com/register) and utilizing the self-service for Evaluation License Generation! Each trial license will be good for an initial duration of 30 days and can be deployed to up to 25 devices. For any custom requirements, contact our sales team via sales@barkoder.com
+## Support
 
-Note that a trial license is only supposed to be utilized in a development or staging environment. IF you decide to publish a trial license along with your app to the App Store, Play Store or any public store we won't be held accountable for any potential consequences. 
+Need help with integration or testing?
 
-------------------------------
+- Documentation: [https://barkoder.com/docs/v1/home](https://barkoder.com/docs/v1/home)
+- Technical support: [support@barkoder.com](mailto:support@barkoder.com)
+- Sales and licensing: [sales@barkoder.com](mailto:sales@barkoder.com)
 
-## Free Developer Support
+## License
 
-Our support is completely free for integration or testing purposes and granted through the [barKoder Developer Portal](https://barkoder.com/register). After registering and logging into your account, you only need to submit a Support Issue. Alternatively, you can contact us by email via support@barkoder.com
-
----------------------------------------
-
-### How to use barkoder-react-native package in your project
-
-#### 1. Prepare environment
-Install the dependencies and [setup your environment](https://reactnative.dev/docs/environment-setup)
-
-#### 2. Add our barkoder-react-native package
-To add the **barkoder-react-native** package to your project, you have two options. You can either use the **barkoder-react-native** package from **npm** or from a local path.
-
-To use the package from [npm](https://www.npmjs.com/package/barkoder-react-native) run this command:
-    
-   ```
-    yarn add barkoder-react-native
-   ```
-
-   if you are using **YARN** in your project or
-
-   ```
-    npm install barkoder-react-native
-   ```
-   
-   if you are using **NPM** in your project.
-
-If you prefer to use a local package, download the package from [https://barkoder.com](https://barkoder.com/repository), unzip the archive and add the package with setting the package path    
-   
-
-   ```
-    yarn add <path to barkoder-react-native package>
-   ```
-
-   if you are using **YARN** in your project or
-
-   ``` 
-    npm install <path to barkoder-react-native package>
-   ```
-   
-   if you are using **NPM** in your project.
-
-If you are having trouble with iOS, try to reinstall the dependencies by running **pod install** command **inside ios folder**:
-
-   ``` 
-    cd ios
-    pod install
-   ```
-
-#### 3. Import package
-Import the **barkoder-react-native** package in your project with:
-   ``` 
-    import { Barkoder, BarkoderView } from 'barkoder-react-native';
-   ```
-#### 4. BarkoderView
-At this point the **barkoder-react-native** package is installed and imported in your project. Next step is to add the **BarkoderView** in your layout and set the **licenseKey** parameter and **onBarkoderViewCreated** callback.
-   ``` 
-   <SafeAreaView style={styles.container}>
-      ...
-
-      <BarkoderView
-          style={styles.barkoderView}
-          licenseKey="KEY"
-          onBarkoderViewCreated={(barkoder: Barkoder) => onBarkoderViewCreated(barkoder)} />
-
-      ...
-
-   ```
-   The license key is a string that concists of alphanumerical characters. See the Trial License Section to learn how to get a valid license. 
-#### 5. Ready to Scan Event
-Inside **onBarkoderViewCreated** callback function the SDK is fully initialized and ready for configuration or to start the scanning process
-   ``` 
-    async function onBarkoderViewCreated(_barkoder: Barkoder) {
-
-      barkoder.setBarcodeTypeEnabled(Barkoder.BarcodeType.qr, true);
-      barkoder.setRegionOfInterestVisible(true);
-    
-      ...
-
-      setBarkoder(barkoder);
-    }
-
-    function scanPressed() {
-      barkoder.startScanning((result) {
-        // The result from successful scan is received here
-      });
-    }
-   ```
-   For the complete usage of the **barkoder-react-native** package please check our sample.
-#### 6. Camera permissions
-Our SDK requires camera permission to be granted in order to use scanning features. For Android, the permission is set in the manifest from the package. For iOS you need to specify camera permission in **Info.plist** file inside your project
-   ``` 
-    <key>NSCameraUsageDescription</key>
- 	 <string>Camera permission</string>
-   ```
+This package, including the barKoder scanning engine, is proprietary software of barKoder OOD, licensed under the [barKoder End User License Agreement](https://barkoder.com/eula) (see `LICENSE.txt`). A valid licence key is required; get a free trial key at [barkoder.com/trial](https://barkoder.com/trial).

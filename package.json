@@ -1,10 +1,10 @@
 {
   "name": "barkoder-react-native",
-  "version": "1.7.2",
+  "version": "1.7.5",
   "description": "React native support for Barkoder - a Barcode Scanner SDK for the modern enterprise.",
   "main": "lib/commonjs/index",
   "module": "lib/module/index",
-  "types": "src/index.ts",
+  "types": "lib/typescript/index.d.ts",
   "react-native": "src/index",
   "source": "src/index",
   "files": [
@@ -24,12 +24,13 @@
     "!**/__tests__",
     "!**/__fixtures__",
     "!**/__mocks__",
+    "!**/xcuserdata",
     "!**/.*"
   ],
   "scripts": {
     "typecheck": "tsc --noEmit",
     "lint": "eslint \"**/*.{js,ts,tsx}\"",
-    "prepack": "bob build",
+    "prepack": "bob build && node scripts/fix-lib-module.js",
     "example": "yarn --cwd example",
     "bootstrap": "yarn example && yarn install && yarn example pods",
     "clean": "del-cli android/build example/android/build example/android/app/build example/ios/build",
@@ -62,7 +63,13 @@
     "upc",
     "data",
     "matrix",
-    "pdf-417"
+    "pdf-417",
+    "react-native",
+    "barcode-scanner",
+    "qr-code",
+    "mrz",
+    "datamatrix",
+    "pdf417"
   ],
   "repository": {
   "type": "git",
@@ -73,7 +80,7 @@
   "bugs": {
     "url": "https://barkoder.com/issues"
   },
-  "homepage": "https://barkoder.com",
+  "homepage": "https://barkoder.com/barcode-scanner-sdk/frameworks/react-native",
   "publishConfig": {
     "registry": "https://registry.npmjs.org/"
   },
@@ -151,7 +158,17 @@
       ]
     ]
   },
-  "dependencies": {
-    "user": "^0.0.0"
+  "codegenConfig": {
+    "name": "BarkoderReactNativeSpec",
+    "type": "all",
+    "jsSrcsDir": "src",
+    "android": {
+      "javaPackageName": "com.barkoderreactnative"
+    },
+    "ios": {
+      "componentProvider": {
+        "BarkoderReactNativeView": "BarkoderReactNativeViewComponentView"
+      }
+    }
   }
 }

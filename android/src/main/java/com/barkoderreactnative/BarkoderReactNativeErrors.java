@@ -15,7 +15,9 @@ enum BarkoderReactNativeErrors {
   CHECKSUM_TYPE_NOT_FOUNDED("11", "Checksum type can't be founded. "),
   BARKODER_CONFIG_IS_NOT_VALID("12", ""),
   MULTICODE_CACHING_IS_NOT_SET("13", "Multicode caching is not set. "),
-  INVALID_CAMERA_POSITION("14", "Invalid camera position. ");
+  INVALID_CAMERA_POSITION("14", "Invalid camera position. "),
+  IMAGE_NOT_DECODED("15", "Image can't be decoded. "),
+  CALL_FAILED("16", "Barkoder call failed. ");
 
   private final String errorCode;
   private final String errorMessage;

@@ -22,6 +22,8 @@ enum BarkoderReactNativeErrors {
     case CHECKSUM_TYPE_NOT_FOUNDED
     case BARKODER_CONFIG_IS_NOT_VALID
     case INVALID_CAMERA_POSITION
+    case IMAGE_NOT_DECODED
+    case CALL_FAILED
 
     var errorCode: String {
         switch self {
@@ -51,6 +53,10 @@ enum BarkoderReactNativeErrors {
             return "12"
         case .INVALID_CAMERA_POSITION:
             return "13"
+        case .IMAGE_NOT_DECODED:
+            return "15"
+        case .CALL_FAILED:
+            return "16"
         }
     }
     
@@ -82,6 +88,10 @@ enum BarkoderReactNativeErrors {
             return ""
         case .INVALID_CAMERA_POSITION:
             return "Invalid camera position"
+        case .IMAGE_NOT_DECODED:
+            return "Image can't be decoded."
+        case .CALL_FAILED:
+            return "Barkoder call failed."
         }
     }
 }
