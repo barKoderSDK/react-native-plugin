@@ -9,6 +9,11 @@ type BarkoderResultEvent = Readonly<{
   data: string;
 }>;
 
+type BarkoderScanLayoutStateEvent = Readonly<{
+  // The state of the scan layout buttons as a JSON string
+  data: string;
+}>;
+
 export interface NativeProps extends ViewProps {
   licenseKey: string;
   // Whether licenseKey was given. The New Architecture on iOS gets "" for a missing string prop, and must not
@@ -17,6 +22,7 @@ export interface NativeProps extends ViewProps {
   onBarkoderConfigCreated?: DirectEventHandler<BarkoderEmptyEvent>;
   onBarkoderResult?: DirectEventHandler<BarkoderResultEvent>;
   onCloseButtonTapped?: DirectEventHandler<BarkoderEmptyEvent>;
+  onScanLayoutStateChanged?: DirectEventHandler<BarkoderScanLayoutStateEvent>;
 }
 
 // React Native's codegen finds the component by this name and its Babel plugin replaces the export

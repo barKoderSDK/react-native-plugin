@@ -10,6 +10,7 @@ import androidx.annotation.Nullable;
 import com.barkoder.Barkoder;
 import com.barkoder.BarkoderHelper;
 import com.barkoder.BarkoderLog;
+import com.barkoder.ScanLayoutState;
 
 import org.json.JSONException;
 import org.json.JSONObject;
@@ -31,7 +32,7 @@ class Util {
       for (Barkoder.Result decoderResult : results) {
         JSONObject resultJson = new JSONObject();
 
-        resultJson.put("barcodeType", decoderResult.barcodeType.ordinal());
+        resultJson.put("barcodeType", decoderResult.barcodeType.getValue());
         resultJson.put("barcodeTypeName", decoderResult.barcodeTypeName);
         resultJson.put("binaryDataAsBase64", Base64.encodeToString(decoderResult.binaryData, Base64.NO_WRAP));
         resultJson.put("textualData", decoderResult.textualData);
@@ -120,6 +121,31 @@ class Util {
     }
 
     return barkoderResultJson.toString();
+  }
+
+  // The state of the scan layout buttons as JSON, for the view's onScanLayoutStateChanged event. The label is a
+  // decoder result like the ones in the scanning results
+  static String scanLayoutStateToJsonString(ScanLayoutState state) {
+    JSONObject stateJson = new JSONObject();
+
+    try {
+      stateJson.put("acceptState", state.acceptState.ordinal());
+      stateJson.put("canReset", state.canReset);
+      stateJson.put("fieldsRead", state.fieldsRead);
+      stateJson.put("fieldCount", state.fieldCount);
+      stateJson.put("missing", new JSONArray(state.missing));
+
+      Object label = JSONObject.NULL;
+      if (state.label != null) {
+        String resultsJson = barkoderResultsToJsonString(new Barkoder.Result[]{ state.label }, null, null);
+        label = new JSONObject(resultsJson).getJSONArray("decoderResults").get(0);
+      }
+      stateJson.put("label", label);
+    } catch (JSONException ex) {
+      BarkoderLog.d(TAG, ex.getMessage());
+    }
+
+    return stateJson.toString();
   }
 
   private static String bitmapImageToBase64(Bitmap bitmapImage) {
@@ -223,6 +249,22 @@ class Util {
         return decoderConfig.MaxiCode;
       case OCRText:
         return decoderConfig.OCRText;
+      case RMQR:
+        return decoderConfig.RMQR;
+      case Pharmacode:
+        return decoderConfig.Pharmacode;
+      case PharmacodeTwoTrack:
+        return decoderConfig.PharmacodeTwoTrack;
+      case UPU4State:
+        return decoderConfig.UPU4State;
+      case CanadaPost:
+        return decoderConfig.CanadaPost;
+      case HanXin:
+        return decoderConfig.HanXin;
+      case Mailmark:
+        return decoderConfig.Mailmark;
+      case CEPNet:
+        return decoderConfig.CEPNet;
     }
     return null;
   }

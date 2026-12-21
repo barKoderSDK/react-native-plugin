@@ -1135,16 +1135,6 @@ class BarkoderReactNativeModule: NSObject {
             barkoderView.config?.resultConfirmationMinDurationMs = Int(truncating: arg)
         }
     }
-
-  @objc
-  func setResultConfirmationResetOnNewBarcodeMs(
-    _ node: NSNumber,
-    resetMs arg: NSNumber
-  ) {
-    getBarkoderView(node: node) { barkoderView in
-      barkoderView.config?.resultConfirmationResetOnNewBarcodeMs = arg.intValue
-    }
-  }
     
     @objc
     func getResultConfirmationMinDurationMs(
@@ -1156,17 +1146,6 @@ class BarkoderReactNativeModule: NSObject {
             resolver(barkoderView.config?.resultConfirmationMinDurationMs)
         }
     }
-
-  @objc
-  func getResultConfirmationResetOnNewBarcodeMs(
-    _ node: NSNumber,
-    resolve resolver: @escaping RCTPromiseResolveBlock,
-    reject rejecter: @escaping RCTPromiseRejectBlock
-  ) {
-    getBarkoderView(node: node, rejecter: rejecter) { barkoderView in
-      resolver(barkoderView.config?.resultConfirmationResetOnNewBarcodeMs)
-    }
-  }
     
     @objc
     func getMulticodeCachingEnabled(
@@ -1321,6 +1300,22 @@ class BarkoderReactNativeModule: NSObject {
                 resolver(decoderConfig.maxiCode.enabled)
             case OCRText:
                 resolver(decoderConfig.ocrText.enabled)
+            case RMQR:
+                resolver(decoderConfig.rmqr.enabled)
+            case Pharmacode:
+                resolver(decoderConfig.pharmacode.enabled)
+            case PharmacodeTwoTrack:
+                resolver(decoderConfig.pharmacodeTwoTrack.enabled)
+            case UPU4State:
+                resolver(decoderConfig.upu4State.enabled)
+            case CanadaPost:
+                resolver(decoderConfig.canadaPost.enabled)
+            case HanXin:
+                resolver(decoderConfig.hanXin.enabled)
+            case Mailmark:
+                resolver(decoderConfig.mailmark.enabled)
+            case CEPNet:
+                resolver(decoderConfig.cepnet.enabled)
             default:
                 self.handleBarkoderError(BarkoderReactNativeErrors.BARKODER_CONFIG_IS_NOT_VALID, rejecter: rejecter)
             }
@@ -1426,6 +1421,22 @@ class BarkoderReactNativeModule: NSObject {
                 decoderConfig.maxiCode.enabled = enabled
             case OCRText:
                 decoderConfig.ocrText.enabled = enabled
+            case RMQR:
+                decoderConfig.rmqr.enabled = enabled
+            case Pharmacode:
+                decoderConfig.pharmacode.enabled = enabled
+            case PharmacodeTwoTrack:
+                decoderConfig.pharmacodeTwoTrack.enabled = enabled
+            case UPU4State:
+                decoderConfig.upu4State.enabled = enabled
+            case CanadaPost:
+                decoderConfig.canadaPost.enabled = enabled
+            case HanXin:
+                decoderConfig.hanXin.enabled = enabled
+            case Mailmark:
+                decoderConfig.mailmark.enabled = enabled
+            case CEPNet:
+                decoderConfig.cepnet.enabled = enabled
             default:
                 return
             }
@@ -1468,6 +1479,10 @@ class BarkoderReactNativeModule: NSObject {
                 resolver([decoderConfig.codabar.minimumLength, decoderConfig.codabar.maximumLength])
             case Code39:
                 resolver([decoderConfig.code39.minimumLength, decoderConfig.code39.maximumLength])
+            case Pharmacode:
+                resolver([decoderConfig.pharmacode.minimumLength, decoderConfig.pharmacode.maximumLength])
+            case PharmacodeTwoTrack:
+                resolver([decoderConfig.pharmacodeTwoTrack.minimumLength, decoderConfig.pharmacodeTwoTrack.maximumLength])
             default:
                 self.handleBarkoderError(BarkoderReactNativeErrors.BARCODE_TYPE_NOT_SUPPORTED, rejecter: rejecter)
             }
@@ -1538,6 +1553,18 @@ class BarkoderReactNativeModule: NSObject {
                 }
             case Codabar:
                 if decoderConfig.codabar.setLengthRangeWithMinimum(minValue, maximum: maxValue) == 0 {
+                    resolver(true)
+                } else {
+                    self.handleBarkoderError(BarkoderReactNativeErrors.LENGTH_RANGE_NOT_VALID, rejecter: rejecter)
+                }
+            case Pharmacode:
+                if decoderConfig.pharmacode.setLengthRangeWithMinimum(minValue, maximum: maxValue) == 0 {
+                    resolver(true)
+                } else {
+                    self.handleBarkoderError(BarkoderReactNativeErrors.LENGTH_RANGE_NOT_VALID, rejecter: rejecter)
+                }
+            case PharmacodeTwoTrack:
+                if decoderConfig.pharmacodeTwoTrack.setLengthRangeWithMinimum(minValue, maximum: maxValue) == 0 {
                     resolver(true)
                 } else {
                     self.handleBarkoderError(BarkoderReactNativeErrors.LENGTH_RANGE_NOT_VALID, rejecter: rejecter)
@@ -2608,6 +2635,1194 @@ class BarkoderReactNativeModule: NSObject {
     ) {
     }
 
+  @objc
+  func setLocationCornerRadius(
+    _ node: NSNumber,
+    cornerRadius arg: NSNumber
+  ) {
+    getBarkoderView(node: node) { barkoderView in
+      barkoderView.config?.locationCornerRadius = arg.floatValue
+    }
+  }
+
+  @objc
+  func getLocationCornerRadius(
+    _ node: NSNumber,
+    resolve resolver: @escaping RCTPromiseResolveBlock,
+    reject rejecter: @escaping RCTPromiseRejectBlock
+  ) {
+    getBarkoderView(node: node, rejecter: rejecter) { barkoderView in
+      resolver(barkoderView.config?.locationCornerRadius)
+    }
+  }
+
+  @objc
+  func setShowFrameCandidates(
+    _ node: NSNumber,
+    showFrameCandidates arg: Bool
+  ) {
+    getBarkoderView(node: node) { barkoderView in
+      barkoderView.config?.showFrameCandidates = arg
+    }
+  }
+
+  @objc
+  func getShowFrameCandidates(
+    _ node: NSNumber,
+    resolve resolver: @escaping RCTPromiseResolveBlock,
+    reject rejecter: @escaping RCTPromiseRejectBlock
+  ) {
+    getBarkoderView(node: node, rejecter: rejecter) { barkoderView in
+      resolver(barkoderView.config?.showFrameCandidates)
+    }
+  }
+
+  @objc
+  func setAutoBoostEnabled(
+    _ node: NSNumber,
+    autoBoostEnabled arg: Bool
+  ) {
+    getBarkoderView(node: node) { barkoderView in
+      barkoderView.config?.autoBoostEnabled = arg
+    }
+  }
+
+  @objc
+  func isAutoBoostEnabled(
+    _ node: NSNumber,
+    resolve resolver: @escaping RCTPromiseResolveBlock,
+    reject rejecter: @escaping RCTPromiseRejectBlock
+  ) {
+    getBarkoderView(node: node, rejecter: rejecter) { barkoderView in
+      resolver(barkoderView.config?.autoBoostEnabled)
+    }
+  }
+
+  @objc
+  func setResultConfirmationResetOnNewBarcodeMs(
+    _ node: NSNumber,
+    resetMs arg: NSNumber
+  ) {
+    getBarkoderView(node: node) { barkoderView in
+      barkoderView.config?.resultConfirmationResetOnNewBarcodeMs = arg.intValue
+    }
+  }
+
+  @objc
+  func getResultConfirmationResetOnNewBarcodeMs(
+    _ node: NSNumber,
+    resolve resolver: @escaping RCTPromiseResolveBlock,
+    reject rejecter: @escaping RCTPromiseRejectBlock
+  ) {
+    getBarkoderView(node: node, rejecter: rejecter) { barkoderView in
+      resolver(barkoderView.config?.resultConfirmationResetOnNewBarcodeMs)
+    }
+  }
+
+  @objc
+  func setScanLayout(
+    _ node: NSNumber,
+    scanLayout arg: NSString
+  ) {
+    getBarkoderView(node: node) { barkoderView in
+      barkoderView.config?.decoderConfig?.scanLayout = arg as String
+    }
+  }
+
+  @objc
+  func getScanLayout(
+    _ node: NSNumber,
+    resolve resolver: @escaping RCTPromiseResolveBlock,
+    reject rejecter: @escaping RCTPromiseRejectBlock
+  ) {
+    getBarkoderView(node: node, rejecter: rejecter) { barkoderView in
+      resolver(barkoderView.config?.decoderConfig?.scanLayout ?? "")
+    }
+  }
+
+  @objc
+  func setARUseGyroscope(
+    _ node: NSNumber,
+    useGyroscope arg: Bool
+  ) {
+    getBarkoderView(node: node) { barkoderView in
+      barkoderView.config?.arConfig.useGyroscope = arg
+    }
+  }
+
+  @objc
+  func getARUseGyroscope(
+    _ node: NSNumber,
+    resolve resolver: @escaping RCTPromiseResolveBlock,
+    reject rejecter: @escaping RCTPromiseRejectBlock
+  ) {
+    getBarkoderView(node: node, rejecter: rejecter) { barkoderView in
+      resolver(barkoderView.config?.arConfig.useGyroscope)
+    }
+  }
+
+  @objc
+  func setARHideOutsideScanArea(
+    _ node: NSNumber,
+    hideOutsideScanArea arg: Bool
+  ) {
+    getBarkoderView(node: node) { barkoderView in
+      barkoderView.config?.arConfig.hideOutsideScanArea = arg
+    }
+  }
+
+  @objc
+  func getARHideOutsideScanArea(
+    _ node: NSNumber,
+    resolve resolver: @escaping RCTPromiseResolveBlock,
+    reject rejecter: @escaping RCTPromiseRejectBlock
+  ) {
+    getBarkoderView(node: node, rejecter: rejecter) { barkoderView in
+      resolver(barkoderView.config?.arConfig.hideOutsideScanArea)
+    }
+  }
+
+  @objc
+  func setARCornerRadius(
+    _ node: NSNumber,
+    cornerRadius arg: NSNumber
+  ) {
+    getBarkoderView(node: node) { barkoderView in
+      barkoderView.config?.arConfig.cornerRadius = arg.floatValue
+    }
+  }
+
+  @objc
+  func getARCornerRadius(
+    _ node: NSNumber,
+    resolve resolver: @escaping RCTPromiseResolveBlock,
+    reject rejecter: @escaping RCTPromiseRejectBlock
+  ) {
+    getBarkoderView(node: node, rejecter: rejecter) { barkoderView in
+      resolver(barkoderView.config?.arConfig.cornerRadius)
+    }
+  }
+
+  @objc
+  func setARScanLayoutAutoAccept(
+    _ node: NSNumber,
+    autoAccept arg: Bool
+  ) {
+    getBarkoderView(node: node) { barkoderView in
+      barkoderView.config?.arConfig.scanLayoutAutoAccept = arg
+    }
+  }
+
+  @objc
+  func getARScanLayoutAutoAccept(
+    _ node: NSNumber,
+    resolve resolver: @escaping RCTPromiseResolveBlock,
+    reject rejecter: @escaping RCTPromiseRejectBlock
+  ) {
+    getBarkoderView(node: node, rejecter: rejecter) { barkoderView in
+      resolver(barkoderView.config?.arConfig.scanLayoutAutoAccept)
+    }
+  }
+
+  @objc
+  func setARScanLayoutTextInside(
+    _ node: NSNumber,
+    textInside arg: Bool
+  ) {
+    getBarkoderView(node: node) { barkoderView in
+      barkoderView.config?.arConfig.scanLayoutTextInside = arg
+    }
+  }
+
+  @objc
+  func getARScanLayoutTextInside(
+    _ node: NSNumber,
+    resolve resolver: @escaping RCTPromiseResolveBlock,
+    reject rejecter: @escaping RCTPromiseRejectBlock
+  ) {
+    getBarkoderView(node: node, rejecter: rejecter) { barkoderView in
+      resolver(barkoderView.config?.arConfig.scanLayoutTextInside)
+    }
+  }
+
+  @objc
+  func setARLocationTransitionAcceleration(
+    _ node: NSNumber,
+    acceleration arg: NSNumber
+  ) {
+    getBarkoderView(node: node) { barkoderView in
+      barkoderView.config?.arConfig.locationTransitionAcceleration = arg.floatValue
+    }
+  }
+
+  @objc
+  func getARLocationTransitionAcceleration(
+    _ node: NSNumber,
+    resolve resolver: @escaping RCTPromiseResolveBlock,
+    reject rejecter: @escaping RCTPromiseRejectBlock
+  ) {
+    getBarkoderView(node: node, rejecter: rejecter) { barkoderView in
+      resolver(barkoderView.config?.arConfig.locationTransitionAcceleration)
+    }
+  }
+
+  @objc
+  func setARLocationTransitionDeceleration(
+    _ node: NSNumber,
+    deceleration arg: NSNumber
+  ) {
+    getBarkoderView(node: node) { barkoderView in
+      barkoderView.config?.arConfig.locationTransitionDeceleration = arg.floatValue
+    }
+  }
+
+  @objc
+  func getARLocationTransitionDeceleration(
+    _ node: NSNumber,
+    resolve resolver: @escaping RCTPromiseResolveBlock,
+    reject rejecter: @escaping RCTPromiseRejectBlock
+  ) {
+    getBarkoderView(node: node, rejecter: rejecter) { barkoderView in
+      resolver(barkoderView.config?.arConfig.locationTransitionDeceleration)
+    }
+  }
+
+  @objc
+  func setARAppearDurationMs(
+    _ node: NSNumber,
+    appearDurationMs arg: NSNumber
+  ) {
+    getBarkoderView(node: node) { barkoderView in
+      barkoderView.config?.arConfig.appearDurationMs = arg.intValue
+    }
+  }
+
+  @objc
+  func getARAppearDurationMs(
+    _ node: NSNumber,
+    resolve resolver: @escaping RCTPromiseResolveBlock,
+    reject rejecter: @escaping RCTPromiseRejectBlock
+  ) {
+    getBarkoderView(node: node, rejecter: rejecter) { barkoderView in
+      resolver(barkoderView.config?.arConfig.appearDurationMs)
+    }
+  }
+
+  @objc
+  func setARAppearStartPercent(
+    _ node: NSNumber,
+    appearStartPercent arg: NSNumber
+  ) {
+    getBarkoderView(node: node) { barkoderView in
+      barkoderView.config?.arConfig.appearStartPercent = arg.intValue
+    }
+  }
+
+  @objc
+  func getARAppearStartPercent(
+    _ node: NSNumber,
+    resolve resolver: @escaping RCTPromiseResolveBlock,
+    reject rejecter: @escaping RCTPromiseRejectBlock
+  ) {
+    getBarkoderView(node: node, rejecter: rejecter) { barkoderView in
+      resolver(barkoderView.config?.arConfig.appearStartPercent)
+    }
+  }
+
+  @objc
+  func setARAppearCurve(
+    _ node: NSNumber,
+    appearCurve arg: NSNumber
+  ) {
+    getBarkoderView(node: node) { barkoderView in
+      barkoderView.config?.arConfig.appearCurve = arg.intValue
+    }
+  }
+
+  @objc
+  func getARAppearCurve(
+    _ node: NSNumber,
+    resolve resolver: @escaping RCTPromiseResolveBlock,
+    reject rejecter: @escaping RCTPromiseRejectBlock
+  ) {
+    getBarkoderView(node: node, rejecter: rejecter) { barkoderView in
+      resolver(barkoderView.config?.arConfig.appearCurve)
+    }
+  }
+
+  @objc
+  func setARRevealMaxSpeedPercent(
+    _ node: NSNumber,
+    revealMaxSpeed arg: NSNumber
+  ) {
+    getBarkoderView(node: node) { barkoderView in
+      barkoderView.config?.arConfig.revealMaxSpeedPercent = arg.floatValue
+    }
+  }
+
+  @objc
+  func getARRevealMaxSpeedPercent(
+    _ node: NSNumber,
+    resolve resolver: @escaping RCTPromiseResolveBlock,
+    reject rejecter: @escaping RCTPromiseRejectBlock
+  ) {
+    getBarkoderView(node: node, rejecter: rejecter) { barkoderView in
+      resolver(barkoderView.config?.arConfig.revealMaxSpeedPercent)
+    }
+  }
+
+  @objc
+  func setARGlideMaxJump(
+    _ node: NSNumber,
+    glideMaxJump arg: NSNumber
+  ) {
+    getBarkoderView(node: node) { barkoderView in
+      barkoderView.config?.arConfig.glideMaxJump = arg.floatValue
+    }
+  }
+
+  @objc
+  func getARGlideMaxJump(
+    _ node: NSNumber,
+    resolve resolver: @escaping RCTPromiseResolveBlock,
+    reject rejecter: @escaping RCTPromiseRejectBlock
+  ) {
+    getBarkoderView(node: node, rejecter: rejecter) { barkoderView in
+      resolver(barkoderView.config?.arConfig.glideMaxJump)
+    }
+  }
+
+  @objc
+  func setARSkipTrackedRegions(
+    _ node: NSNumber,
+    skipTrackedRegions arg: Bool
+  ) {
+    getBarkoderView(node: node) { barkoderView in
+      barkoderView.config?.arConfig.skipTrackedRegions = arg
+    }
+  }
+
+  @objc
+  func getARSkipTrackedRegions(
+    _ node: NSNumber,
+    resolve resolver: @escaping RCTPromiseResolveBlock,
+    reject rejecter: @escaping RCTPromiseRejectBlock
+  ) {
+    getBarkoderView(node: node, rejecter: rejecter) { barkoderView in
+      resolver(barkoderView.config?.arConfig.skipTrackedRegions)
+    }
+  }
+
+  @objc
+  func setARSkipRefreshMs(
+    _ node: NSNumber,
+    skipRefreshMs arg: NSNumber
+  ) {
+    getBarkoderView(node: node) { barkoderView in
+      barkoderView.config?.arConfig.skipRefreshMs = arg.intValue
+    }
+  }
+
+  @objc
+  func getARSkipRefreshMs(
+    _ node: NSNumber,
+    resolve resolver: @escaping RCTPromiseResolveBlock,
+    reject rejecter: @escaping RCTPromiseRejectBlock
+  ) {
+    getBarkoderView(node: node, rejecter: rejecter) { barkoderView in
+      resolver(barkoderView.config?.arConfig.skipRefreshMs)
+    }
+  }
+
+  @objc
+  func setARSkipMaxResults(
+    _ node: NSNumber,
+    skipMaxResults arg: NSNumber
+  ) {
+    getBarkoderView(node: node) { barkoderView in
+      barkoderView.config?.arConfig.skipMaxResults = arg.intValue
+    }
+  }
+
+  @objc
+  func getARSkipMaxResults(
+    _ node: NSNumber,
+    resolve resolver: @escaping RCTPromiseResolveBlock,
+    reject rejecter: @escaping RCTPromiseRejectBlock
+  ) {
+    getBarkoderView(node: node, rejecter: rejecter) { barkoderView in
+      resolver(barkoderView.config?.arConfig.skipMaxResults)
+    }
+  }
+
+  @objc
+  func setARSkipMaxSpeedPercent(
+    _ node: NSNumber,
+    skipMaxSpeed arg: NSNumber
+  ) {
+    getBarkoderView(node: node) { barkoderView in
+      barkoderView.config?.arConfig.skipMaxSpeedPercent = arg.floatValue
+    }
+  }
+
+  @objc
+  func getARSkipMaxSpeedPercent(
+    _ node: NSNumber,
+    resolve resolver: @escaping RCTPromiseResolveBlock,
+    reject rejecter: @escaping RCTPromiseRejectBlock
+  ) {
+    getBarkoderView(node: node, rejecter: rejecter) { barkoderView in
+      resolver(barkoderView.config?.arConfig.skipMaxSpeedPercent)
+    }
+  }
+
+  @objc
+  func setARSkipLookWhileMoving(
+    _ node: NSNumber,
+    lookWhileMoving arg: Bool
+  ) {
+    getBarkoderView(node: node) { barkoderView in
+      barkoderView.config?.arConfig.skipLookWhileMoving = arg
+    }
+  }
+
+  @objc
+  func getARSkipLookWhileMoving(
+    _ node: NSNumber,
+    resolve resolver: @escaping RCTPromiseResolveBlock,
+    reject rejecter: @escaping RCTPromiseRejectBlock
+  ) {
+    getBarkoderView(node: node, rejecter: rejecter) { barkoderView in
+      resolver(barkoderView.config?.arConfig.skipLookWhileMoving)
+    }
+  }
+
+  @objc
+  func setARShowSkippedShade(
+    _ node: NSNumber,
+    showSkippedShade arg: Bool
+  ) {
+    getBarkoderView(node: node) { barkoderView in
+      barkoderView.config?.arConfig.showSkippedShade = arg
+    }
+  }
+
+  @objc
+  func getARShowSkippedShade(
+    _ node: NSNumber,
+    resolve resolver: @escaping RCTPromiseResolveBlock,
+    reject rejecter: @escaping RCTPromiseRejectBlock
+  ) {
+    getBarkoderView(node: node, rejecter: rejecter) { barkoderView in
+      resolver(barkoderView.config?.arConfig.showSkippedShade)
+    }
+  }
+
+  @objc
+  func setARPredictionMaxMs(
+    _ node: NSNumber,
+    predictionMaxMs arg: NSNumber
+  ) {
+    getBarkoderView(node: node) { barkoderView in
+      barkoderView.config?.arConfig.predictionMaxMs = arg.intValue
+    }
+  }
+
+  @objc
+  func setARDecodingTimeoutMs(
+    _ node: NSNumber,
+    decodingTimeoutMs arg: NSNumber
+  ) {
+    getBarkoderView(node: node) { barkoderView in
+      barkoderView.config?.arConfig.decodingTimeoutMs = arg.intValue
+    }
+  }
+
+  @objc
+  func getARPredictionMaxMs(
+    _ node: NSNumber,
+    resolve resolver: @escaping RCTPromiseResolveBlock,
+    reject rejecter: @escaping RCTPromiseRejectBlock
+  ) {
+    getBarkoderView(node: node, rejecter: rejecter) { barkoderView in
+      resolver(barkoderView.config?.arConfig.predictionMaxMs)
+    }
+  }
+
+  @objc
+  func getARDecodingTimeoutMs(
+    _ node: NSNumber,
+    resolve resolver: @escaping RCTPromiseResolveBlock,
+    reject rejecter: @escaping RCTPromiseRejectBlock
+  ) {
+    getBarkoderView(node: node, rejecter: rejecter) { barkoderView in
+      resolver(barkoderView.config?.arConfig.decodingTimeoutMs)
+    }
+  }
+
+  @objc
+  func setQrEffort(
+    _ node: NSNumber,
+    qrEffort arg: NSNumber
+  ) {
+    getBarkoderView(node: node) { barkoderView in
+      barkoderView.config?.decoderConfig?.qr.effort = arg.int32Value
+    }
+  }
+
+  @objc
+  func getQrEffort(
+    _ node: NSNumber,
+    resolve resolver: @escaping RCTPromiseResolveBlock,
+    reject rejecter: @escaping RCTPromiseRejectBlock
+  ) {
+    getBarkoderView(node: node, rejecter: rejecter) { barkoderView in
+      resolver(barkoderView.config?.decoderConfig?.qr.effort)
+    }
+  }
+
+  @objc
+  func setQrSmartGrid(
+    _ node: NSNumber,
+    qrSmartGrid arg: NSNumber
+  ) {
+    getBarkoderView(node: node) { barkoderView in
+      barkoderView.config?.decoderConfig?.qr.smartGrid = arg.int32Value
+    }
+  }
+
+  @objc
+  func getQrSmartGrid(
+    _ node: NSNumber,
+    resolve resolver: @escaping RCTPromiseResolveBlock,
+    reject rejecter: @escaping RCTPromiseRejectBlock
+  ) {
+    getBarkoderView(node: node, rejecter: rejecter) { barkoderView in
+      resolver(barkoderView.config?.decoderConfig?.qr.smartGrid)
+    }
+  }
+
+  @objc
+  func setQrDeblur(
+    _ node: NSNumber,
+    qrDeblur arg: NSNumber
+  ) {
+    getBarkoderView(node: node) { barkoderView in
+      barkoderView.config?.decoderConfig?.qr.deblur = arg.int32Value
+    }
+  }
+
+  @objc
+  func getQrDeblur(
+    _ node: NSNumber,
+    resolve resolver: @escaping RCTPromiseResolveBlock,
+    reject rejecter: @escaping RCTPromiseRejectBlock
+  ) {
+    getBarkoderView(node: node, rejecter: rejecter) { barkoderView in
+      resolver(barkoderView.config?.decoderConfig?.qr.deblur)
+    }
+  }
+
+  @objc
+  func setDatamatrixEffort(
+    _ node: NSNumber,
+    datamatrixEffort arg: NSNumber
+  ) {
+    getBarkoderView(node: node) { barkoderView in
+      barkoderView.config?.decoderConfig?.datamatrix.effort = arg.int32Value
+    }
+  }
+
+  @objc
+  func getDatamatrixEffort(
+    _ node: NSNumber,
+    resolve resolver: @escaping RCTPromiseResolveBlock,
+    reject rejecter: @escaping RCTPromiseRejectBlock
+  ) {
+    getBarkoderView(node: node, rejecter: rejecter) { barkoderView in
+      resolver(barkoderView.config?.decoderConfig?.datamatrix.effort)
+    }
+  }
+
+  @objc
+  func setDatamatrixSmartGrid(
+    _ node: NSNumber,
+    datamatrixSmartGrid arg: NSNumber
+  ) {
+    getBarkoderView(node: node) { barkoderView in
+      barkoderView.config?.decoderConfig?.datamatrix.smartGrid = arg.int32Value
+    }
+  }
+
+  @objc
+  func getDatamatrixSmartGrid(
+    _ node: NSNumber,
+    resolve resolver: @escaping RCTPromiseResolveBlock,
+    reject rejecter: @escaping RCTPromiseRejectBlock
+  ) {
+    getBarkoderView(node: node, rejecter: rejecter) { barkoderView in
+      resolver(barkoderView.config?.decoderConfig?.datamatrix.smartGrid)
+    }
+  }
+
+  @objc
+  func setDatamatrixDeblur(
+    _ node: NSNumber,
+    datamatrixDeblur arg: NSNumber
+  ) {
+    getBarkoderView(node: node) { barkoderView in
+      barkoderView.config?.decoderConfig?.datamatrix.deblur = arg.int32Value
+    }
+  }
+
+  @objc
+  func getDatamatrixDeblur(
+    _ node: NSNumber,
+    resolve resolver: @escaping RCTPromiseResolveBlock,
+    reject rejecter: @escaping RCTPromiseRejectBlock
+  ) {
+    getBarkoderView(node: node, rejecter: rejecter) { barkoderView in
+      resolver(barkoderView.config?.decoderConfig?.datamatrix.deblur)
+    }
+  }
+
+  @objc
+  func setPdf417Effort(
+    _ node: NSNumber,
+    pdf417Effort arg: NSNumber
+  ) {
+    getBarkoderView(node: node) { barkoderView in
+      barkoderView.config?.decoderConfig?.pdf417.effort = arg.int32Value
+    }
+  }
+
+  @objc
+  func getPdf417Effort(
+    _ node: NSNumber,
+    resolve resolver: @escaping RCTPromiseResolveBlock,
+    reject rejecter: @escaping RCTPromiseRejectBlock
+  ) {
+    getBarkoderView(node: node, rejecter: rejecter) { barkoderView in
+      resolver(barkoderView.config?.decoderConfig?.pdf417.effort)
+    }
+  }
+
+  @objc
+  func setPdf417Deblur(
+    _ node: NSNumber,
+    pdf417Deblur arg: NSNumber
+  ) {
+    getBarkoderView(node: node) { barkoderView in
+      barkoderView.config?.decoderConfig?.pdf417.deblur = arg.int32Value
+    }
+  }
+
+  @objc
+  func getPdf417Deblur(
+    _ node: NSNumber,
+    resolve resolver: @escaping RCTPromiseResolveBlock,
+    reject rejecter: @escaping RCTPromiseRejectBlock
+  ) {
+    getBarkoderView(node: node, rejecter: rejecter) { barkoderView in
+      resolver(barkoderView.config?.decoderConfig?.pdf417.deblur)
+    }
+  }
+
+  @objc
+  func setAztecSmartGrid(
+    _ node: NSNumber,
+    aztecSmartGrid arg: NSNumber
+  ) {
+    getBarkoderView(node: node) { barkoderView in
+      barkoderView.config?.decoderConfig?.aztec.smartGrid = arg.int32Value
+    }
+  }
+
+  @objc
+  func getAztecSmartGrid(
+    _ node: NSNumber,
+    resolve resolver: @escaping RCTPromiseResolveBlock,
+    reject rejecter: @escaping RCTPromiseRejectBlock
+  ) {
+    getBarkoderView(node: node, rejecter: rejecter) { barkoderView in
+      resolver(barkoderView.config?.decoderConfig?.aztec.smartGrid)
+    }
+  }
+
+  @objc
+  func setAztecDeblur(
+    _ node: NSNumber,
+    aztecDeblur arg: NSNumber
+  ) {
+    getBarkoderView(node: node) { barkoderView in
+      barkoderView.config?.decoderConfig?.aztec.deblur = arg.int32Value
+    }
+  }
+
+  @objc
+  func getAztecDeblur(
+    _ node: NSNumber,
+    resolve resolver: @escaping RCTPromiseResolveBlock,
+    reject rejecter: @escaping RCTPromiseRejectBlock
+  ) {
+    getBarkoderView(node: node, rejecter: rejecter) { barkoderView in
+      resolver(barkoderView.config?.decoderConfig?.aztec.deblur)
+    }
+  }
+
+  @objc
+  func setCode128Deblur(
+    _ node: NSNumber,
+    code128Deblur arg: NSNumber
+  ) {
+    getBarkoderView(node: node) { barkoderView in
+      barkoderView.config?.decoderConfig?.code128Deblur = arg.int32Value
+    }
+  }
+
+  @objc
+  func setDecodingTimeoutMs(
+    _ node: NSNumber,
+    decodingTimeoutMs arg: NSNumber
+  ) {
+    getBarkoderView(node: node) { barkoderView in
+      barkoderView.config?.decoderConfig?.decodingTimeoutMs = arg.int32Value
+    }
+  }
+
+  @objc
+  func getCode128Deblur(
+    _ node: NSNumber,
+    resolve resolver: @escaping RCTPromiseResolveBlock,
+    reject rejecter: @escaping RCTPromiseRejectBlock
+  ) {
+    getBarkoderView(node: node, rejecter: rejecter) { barkoderView in
+      resolver(barkoderView.config?.decoderConfig?.code128Deblur)
+    }
+  }
+
+  @objc
+  func getDecodingTimeoutMs(
+    _ node: NSNumber,
+    resolve resolver: @escaping RCTPromiseResolveBlock,
+    reject rejecter: @escaping RCTPromiseRejectBlock
+  ) {
+    getBarkoderView(node: node, rejecter: rejecter) { barkoderView in
+      resolver(barkoderView.config?.decoderConfig?.decodingTimeoutMs)
+    }
+  }
+
+  @objc
+  func checkScanLayout(
+    _ node: NSNumber,
+    layout arg: NSString,
+    resolve resolver: @escaping RCTPromiseResolveBlock,
+    reject rejecter: @escaping RCTPromiseRejectBlock
+  ) {
+    getBarkoderView(node: node, rejecter: rejecter) { _ in
+      resolver(Config.checkScanLayout(arg as String))
+    }
+  }
+
+  @objc
+  func resetScanLayout(
+    _ node: NSNumber
+  ) {
+    getBarkoderView(node: node) { barkoderView in
+      barkoderView.resetScanLayout()
+    }
+  }
+
+  @objc
+  func acceptScanLayout(
+    _ node: NSNumber
+  ) {
+    getBarkoderView(node: node) { barkoderView in
+      barkoderView.acceptScanLayout()
+    }
+  }
+
+  @objc
+  func configureScanLayoutButtons(
+    _ node: NSNumber,
+    optionsJson arg: NSString
+  ) {
+    // Every option can be left out; one left out keeps the SDK's default
+    let options = (try? JSONSerialization.jsonObject(with: Data((arg as String).utf8))) as? [String: Any] ?? [:]
+
+    getReactNativeView(node: node) { rnView in
+      var frame: NSValue?
+      if let frameMap = options["frame"] as? [String: Any],
+         let x = frameMap["x"] as? Double,
+         let y = frameMap["y"] as? Double,
+         let width = frameMap["width"] as? Double,
+         let height = frameMap["height"] as? Double {
+        frame = NSValue(cgRect: CGRect(x: x, y: y, width: width, height: height))
+      }
+
+      rnView.barkoderView.configureScanLayoutButtons(
+        visible: options["visible"] as? Bool ?? true,
+        frame: frame,
+        resetTitle: options["resetTitle"] as? String,
+        acceptTitle: options["acceptTitle"] as? String,
+        resetIcon: Util.image(fromBase64: options["resetIcon"] as? String),
+        acceptIcon: Util.image(fromBase64: options["acceptIcon"] as? String),
+        titleColor: Util.fromHexOrNil(options["titleColor"] as? String),
+        resetColor: Util.fromHexOrNil(options["resetColor"] as? String),
+        acceptColorWaiting: Util.fromHexOrNil(options["acceptColorWaiting"] as? String),
+        acceptColorRequired: Util.fromHexOrNil(options["acceptColorRequired"] as? String),
+        acceptColorComplete: Util.fromHexOrNil(options["acceptColorComplete"] as? String),
+        cornerRadius: (options["cornerRadius"] as? Double).map { NSNumber(value: $0) }
+      ) { [weak rnView] state in
+        // The state goes to the view, so the JS of that view gets it
+        rnView?.sendScanLayoutStateChanged(Util.scanLayoutStateToJsonString(state))
+      }
+    }
+  }
+
+  @objc
+  func setRoiExposureMetering(
+    _ node: NSNumber,
+    sizePercent arg: NSNumber
+  ) {
+    getBarkoderView(node: node) { barkoderView in
+      barkoderView.setROIExposureMetering(sizePercent: arg.intValue)
+    }
+  }
+
+  @objc
+  func setOcrTextLanguages(
+    _ node: NSNumber,
+    languages arg: NSArray
+  ) {
+    let languages = arg.compactMap { $0 as? String }
+
+    getBarkoderView(node: node) { barkoderView in
+      barkoderView.config?.decoderConfig?.ocrText.languages = languages
+    }
+  }
+
+  @objc
+  func getOcrTextLanguages(
+    _ node: NSNumber,
+    resolve resolver: @escaping RCTPromiseResolveBlock,
+    reject rejecter: @escaping RCTPromiseRejectBlock
+  ) {
+    getBarkoderView(node: node, rejecter: rejecter) { barkoderView in
+      resolver(barkoderView.config?.decoderConfig?.ocrText.languages ?? [])
+    }
+  }
+
+  @objc
+  func getAvailableTextLanguages(
+    _ node: NSNumber,
+    resolve resolver: @escaping RCTPromiseResolveBlock,
+    reject rejecter: @escaping RCTPromiseRejectBlock
+  ) {
+    getBarkoderView(node: node, rejecter: rejecter) { _ in
+      resolver(Config.getAvailableTextLanguages())
+    }
+  }
+
+  @objc
+  func addMLModelFile(
+    _ node: NSNumber,
+    type: NSNumber,
+    path: NSString,
+    name: NSString?,
+    resolve resolver: @escaping RCTPromiseResolveBlock,
+    reject rejecter: @escaping RCTPromiseRejectBlock
+  ) {
+    guard let modelType = mlModelType(type) else {
+      handleInvalidArgument("type", rejecter: rejecter)
+      return
+    }
+
+    getBarkoderView(node: node, rejecter: rejecter) { _ in
+      var error: NSString?
+      let added = Config.addMLModelFile(modelType, path: path as String, name: self.nameOrNil(name), error: &error)
+      resolver(self.mlModelResult(added, error))
+    }
+  }
+
+  @objc
+  func addMLModelData(
+    _ node: NSNumber,
+    type: NSNumber,
+    base64: NSString,
+    name: NSString?,
+    resolve resolver: @escaping RCTPromiseResolveBlock,
+    reject rejecter: @escaping RCTPromiseRejectBlock
+  ) {
+    guard let modelType = mlModelType(type) else {
+      handleInvalidArgument("type", rejecter: rejecter)
+      return
+    }
+    guard let data = Data(base64Encoded: base64 as String, options: .ignoreUnknownCharacters) else {
+      handleInvalidArgument("base64", rejecter: rejecter)
+      return
+    }
+
+    getBarkoderView(node: node, rejecter: rejecter) { _ in
+      var error: NSString?
+      let added = Config.addMLModelData(modelType, data: data, name: self.nameOrNil(name), error: &error)
+      resolver(self.mlModelResult(added, error))
+    }
+  }
+
+  @objc
+  func addMLModelFolder(
+    _ node: NSNumber,
+    type: NSNumber,
+    path: NSString,
+    resolve resolver: @escaping RCTPromiseResolveBlock,
+    reject rejecter: @escaping RCTPromiseRejectBlock
+  ) {
+    guard let modelType = mlModelType(type) else {
+      handleInvalidArgument("type", rejecter: rejecter)
+      return
+    }
+
+    getBarkoderView(node: node, rejecter: rejecter) { _ in
+      var error: NSString?
+      let added = Config.addMLModelFolder(modelType, path: path as String, error: &error)
+      resolver(self.mlModelResult(added, error))
+    }
+  }
+
+  @objc
+  func setMLModel(
+    _ node: NSNumber,
+    type: NSNumber,
+    index: NSNumber,
+    resolve resolver: @escaping RCTPromiseResolveBlock,
+    reject rejecter: @escaping RCTPromiseRejectBlock
+  ) {
+    guard let modelType = mlModelType(type) else {
+      handleInvalidArgument("type", rejecter: rejecter)
+      return
+    }
+
+    getBarkoderView(node: node, rejecter: rejecter) { _ in
+      var error: NSString?
+      let selected = Config.setMLModel(modelType, index: index.int32Value, error: &error)
+      resolver(self.mlModelResult(selected, error))
+    }
+  }
+
+  @objc
+  func setMLModelByName(
+    _ node: NSNumber,
+    type: NSNumber,
+    name: NSString,
+    resolve resolver: @escaping RCTPromiseResolveBlock,
+    reject rejecter: @escaping RCTPromiseRejectBlock
+  ) {
+    guard let modelType = mlModelType(type) else {
+      handleInvalidArgument("type", rejecter: rejecter)
+      return
+    }
+
+    getBarkoderView(node: node, rejecter: rejecter) { _ in
+      var error: NSString?
+      let selected = Config.setMLModelByName(modelType, name: name as String, error: &error)
+      resolver(self.mlModelResult(selected, error))
+    }
+  }
+
+  @objc
+  func getMLModelCount(
+    _ node: NSNumber,
+    type: NSNumber,
+    resolve resolver: @escaping RCTPromiseResolveBlock,
+    reject rejecter: @escaping RCTPromiseRejectBlock
+  ) {
+    guard let modelType = mlModelType(type) else {
+      handleInvalidArgument("type", rejecter: rejecter)
+      return
+    }
+
+    getBarkoderView(node: node, rejecter: rejecter) { _ in
+      resolver(Int(Config.getMLModelCount(modelType)))
+    }
+  }
+
+  @objc
+  func getMLModelInfo(
+    _ node: NSNumber,
+    type: NSNumber,
+    index: NSNumber,
+    resolve resolver: @escaping RCTPromiseResolveBlock,
+    reject rejecter: @escaping RCTPromiseRejectBlock
+  ) {
+    guard let modelType = mlModelType(type) else {
+      handleInvalidArgument("type", rejecter: rejecter)
+      return
+    }
+
+    getBarkoderView(node: node, rejecter: rejecter) { _ in
+      // As JSON, which the JS parses (the same as on Android); nil for a wrong index
+      guard let info = Config.getMLModelInfo(modelType, index: index.int32Value),
+            let infoData = try? JSONSerialization.data(withJSONObject: info) else {
+        resolver(nil)
+        return
+      }
+      resolver(String(data: infoData, encoding: .utf8))
+    }
+  }
+
+  @objc
+  func getMLModel(
+    _ node: NSNumber,
+    type: NSNumber,
+    resolve resolver: @escaping RCTPromiseResolveBlock,
+    reject rejecter: @escaping RCTPromiseRejectBlock
+  ) {
+    guard let modelType = mlModelType(type) else {
+      handleInvalidArgument("type", rejecter: rejecter)
+      return
+    }
+
+    getBarkoderView(node: node, rejecter: rejecter) { _ in
+      resolver(Int(Config.getMLModel(modelType)))
+    }
+  }
+
+  @objc
+  func setBarcodeTypeDecodingMethod(
+    _ node: NSNumber,
+    barcodeType: NSNumber,
+    method: NSNumber
+  ) {
+    guard let decodingMethod = decodingMethodOf(method.intValue) else { return }
+
+    getBarkoderView(node: node) { barkoderView in
+      guard let decoderConfig = barkoderView.config?.decoderConfig,
+            let specificConfig = self.specificConfigRef(decoderConfig, barcodeType.intValue) else { return }
+
+      specificConfig.decodingMethod = decodingMethod
+    }
+  }
+
+  @objc
+  func getBarcodeTypeDecodingMethod(
+    _ node: NSNumber,
+    barcodeType: NSNumber,
+    resolve resolver: @escaping RCTPromiseResolveBlock,
+    reject rejecter: @escaping RCTPromiseRejectBlock
+  ) {
+    getBarkoderView(node: node, rejecter: rejecter) { barkoderView in
+      guard let decoderConfig = barkoderView.config?.decoderConfig,
+            let specificConfig = self.specificConfigRef(decoderConfig, barcodeType.intValue) else {
+        self.handleBarkoderError(BarkoderReactNativeErrors.BARCODE_TYPE_NOT_FOUNDED, rejecter: rejecter)
+        return
+      }
+
+      resolver(Int(specificConfig.decodingMethod.rawValue))
+    }
+  }
+
+  @objc
+  func setCustomOptionString(
+    _ node: NSNumber,
+    option: NSString,
+    value: NSString,
+    resolve resolver: @escaping RCTPromiseResolveBlock,
+    reject rejecter: @escaping RCTPromiseRejectBlock
+  ) {
+    getBarkoderView(node: node, rejecter: rejecter) { barkoderView in
+      resolver(Int(barkoderView.config?.decoderConfig?.setcustomOptionString(option as String, value: value as String) ?? -1))
+    }
+  }
+
+  @objc
+  func getCustomOptionString(
+    _ node: NSNumber,
+    option: NSString,
+    resolve resolver: @escaping RCTPromiseResolveBlock,
+    reject rejecter: @escaping RCTPromiseRejectBlock
+  ) {
+    getBarkoderView(node: node, rejecter: rejecter) { barkoderView in
+      resolver(barkoderView.config?.decoderConfig?.getcustomOptionString(option as String) ?? "")
+    }
+  }
+
+  @objc
+  func setGlobalOption(
+    _ node: NSNumber,
+    option: NSNumber,
+    value: NSNumber,
+    resolve resolver: @escaping RCTPromiseResolveBlock,
+    reject rejecter: @escaping RCTPromiseRejectBlock
+  ) {
+    guard let globalOption = globalOptionOf(option.intValue) else {
+      handleInvalidArgument("option", rejecter: rejecter)
+      return
+    }
+
+    getBarkoderView(node: node, rejecter: rejecter) { _ in
+      resolver(Int(Config.setGlobalOption(globalOption, value: value.int32Value)))
+    }
+  }
+
+  @objc
+  func getGlobalOption(
+    _ node: NSNumber,
+    option: NSNumber,
+    resolve resolver: @escaping RCTPromiseResolveBlock,
+    reject rejecter: @escaping RCTPromiseRejectBlock
+  ) {
+    guard let globalOption = globalOptionOf(option.intValue) else {
+      handleInvalidArgument("option", rejecter: rejecter)
+      return
+    }
+
+    getBarkoderView(node: node, rejecter: rejecter) { _ in
+      resolver(Int(Config.getGlobalOption(globalOption)))
+    }
+  }
+
+  @objc
+  func addMLModelAsset(
+    _ node: NSNumber,
+    type: NSNumber,
+    path: NSString,
+    name: NSString?,
+    resolve resolver: @escaping RCTPromiseResolveBlock,
+    reject rejecter: @escaping RCTPromiseRejectBlock
+  ) {
+    guard let modelType = mlModelType(type) else {
+      handleInvalidArgument("type", rejecter: rejecter)
+      return
+    }
+
+    getBarkoderView(node: node, rejecter: rejecter) { _ in
+      var error: NSString?
+      let added = Config.addMLModelFile(modelType, path: self.bundlePath(path as String), name: self.nameOrNil(name), error: &error)
+      resolver(self.mlModelResult(added, error))
+    }
+  }
+
+  @objc
+  func addMLModelAssets(
+    _ node: NSNumber,
+    type: NSNumber,
+    path: NSString,
+    resolve resolver: @escaping RCTPromiseResolveBlock,
+    reject rejecter: @escaping RCTPromiseRejectBlock
+  ) {
+    guard let modelType = mlModelType(type) else {
+      handleInvalidArgument("type", rejecter: rejecter)
+      return
+    }
+
+    getBarkoderView(node: node, rejecter: rejecter) { _ in
+      var error: NSString?
+      let added = Config.addMLModelFolder(modelType, path: self.bundlePath(path as String), error: &error)
+      resolver(self.mlModelResult(added, error))
+    }
+  }
+
 }
 
 private extension BarkoderReactNativeModule {
@@ -2659,6 +3874,117 @@ private extension BarkoderReactNativeModule {
         }
 
         return nil
+    }
+
+    // A missing or invalid argument: code 16 with the argument's name, as on Android
+    func handleInvalidArgument(_ name: String, rejecter: @escaping RCTPromiseRejectBlock) {
+        let error = BarkoderReactNativeErrors.CALL_FAILED
+        rejecter(error.errorCode, "\(error.errorMessage) Missing or invalid argument: \(name)", nil)
+    }
+
+    // The ML model type by its number (Barkoder.BarkoderMLModelType); nil for an unknown number
+    func mlModelType(_ value: NSNumber) -> BKModelType? {
+        switch value.intValue {
+        case BKModelType.locator.rawValue:
+            return .locator
+        case BKModelType.mrzOcr.rawValue:
+            return .mrzOcr
+        default:
+            return nil
+        }
+    }
+
+    // The result of an ML model call: the SDK's number and its error text
+    func mlModelResult(_ result: Int32, _ error: NSString?) -> [String: Any] {
+        return ["result": Int(result), "error": (error as String?) ?? ""]
+    }
+
+    // An empty model name means none
+    func nameOrNil(_ name: NSString?) -> String? {
+        guard let name = name as String?, !name.isEmpty else {
+            return nil
+        }
+        return name
+    }
+
+    // How a 1D barcode type is read, by its number (BarkoderDecodingMethod); nil for an unknown number
+    func decodingMethodOf(_ value: Any?) -> DecodingMethod? {
+        guard let value = value as? Int, value >= 0, value <= Int(DecodingMethod_LineAndSegmented.rawValue) else {
+            return nil
+        }
+        return DecodingMethod(rawValue: UInt32(value))
+    }
+
+    // A global option of the lib by its number (BarkoderGlobalOption); nil for an unknown number
+    func globalOptionOf(_ value: Any?) -> GlobalOption? {
+        guard let value = value as? Int, value >= 0, value <= Int(GlobalOption_SetMaximumTotalThreads.rawValue) else {
+            return nil
+        }
+        return GlobalOption(rawValue: UInt32(value))
+    }
+
+    // The decoder config of a barcode type (BarcodeType number) inside the scanner's config; nil for an unknown number
+    func specificConfigRef(_ decoderConfig: Config, _ typeRawValue: Int) -> SpecificConfig? {
+        guard typeRawValue >= 0 else {
+            return nil
+        }
+        switch DecoderType(rawValue: UInt32(typeRawValue)) {
+        case Aztec: return decoderConfig.aztec
+        case AztecCompact: return decoderConfig.aztecCompact
+        case QR: return decoderConfig.qr
+        case QRMicro: return decoderConfig.qrMicro
+        case Code128: return decoderConfig.code128
+        case Code93: return decoderConfig.code93
+        case Code39: return decoderConfig.code39
+        case Codabar: return decoderConfig.codabar
+        case Code11: return decoderConfig.code11
+        case Msi: return decoderConfig.msi
+        case UpcA: return decoderConfig.upcA
+        case UpcE: return decoderConfig.upcE
+        case UpcE1: return decoderConfig.upcE1
+        case Ean13: return decoderConfig.ean13
+        case Ean8: return decoderConfig.ean8
+        case PDF417: return decoderConfig.pdf417
+        case PDF417Micro: return decoderConfig.pdf417Micro
+        case Datamatrix: return decoderConfig.datamatrix
+        case Code25: return decoderConfig.code25
+        case Interleaved25: return decoderConfig.interleaved25
+        case ITF14: return decoderConfig.itf14
+        case IATA25: return decoderConfig.iata25
+        case Matrix25: return decoderConfig.matrix25
+        case Datalogic25: return decoderConfig.datalogic25
+        case COOP25: return decoderConfig.coop25
+        case Code32: return decoderConfig.code32
+        case Telepen: return decoderConfig.telepen
+        case Dotcode: return decoderConfig.dotcode
+        case IDDocument: return decoderConfig.idDocument
+        case Databar14: return decoderConfig.databar14
+        case DatabarLimited: return decoderConfig.databarLimited
+        case DatabarExpanded: return decoderConfig.databarExpanded
+        case PostalIMB: return decoderConfig.postalIMB
+        case Postnet: return decoderConfig.postnet
+        case Planet: return decoderConfig.planet
+        case AustralianPost: return decoderConfig.australianPost
+        case RoyalMail: return decoderConfig.royalMail
+        case KIX: return decoderConfig.kix
+        case JapanesePost: return decoderConfig.japanesePost
+        case MaxiCode: return decoderConfig.maxiCode
+        case OCRText: return decoderConfig.ocrText
+        case RMQR: return decoderConfig.rmqr
+        case Pharmacode: return decoderConfig.pharmacode
+        case PharmacodeTwoTrack: return decoderConfig.pharmacodeTwoTrack
+        case UPU4State: return decoderConfig.upu4State
+        case CanadaPost: return decoderConfig.canadaPost
+        case HanXin: return decoderConfig.hanXin
+        case Mailmark: return decoderConfig.mailmark
+        case CEPNet: return decoderConfig.cepnet
+        default: return nil
+        }
+    }
+
+    // A path in the app bundle (a file or folder added to it in Xcode)
+    func bundlePath(_ path: String) -> String {
+        return Bundle.main.bundleURL.appendingPathComponent(String(path.drop(while: { $0 == "/" }))).path
     }
 
     func handleBarkoderError(_ barkoderError: BarkoderReactNativeErrors, rejecter: @escaping RCTPromiseRejectBlock, error: Error? = nil) {
@@ -2898,6 +4224,31 @@ class Util {
       return nil
     }
     
+  }
+
+  // The state of the scan layout buttons as JSON, for the view's onScanLayoutStateChanged event. The label is a
+  // decoder result like the ones in the scanning results
+  static func scanLayoutStateToJsonString(_ state: BarkoderScanLayoutState) -> String? {
+    var label: Any = NSNull()
+    if let decoderResult = state.label,
+       let resultsString = barkoderResultsToJsonString([decoderResult], thumbnails: nil, image: nil),
+       let resultsData = resultsString.data(using: .utf8),
+       let results = try? JSONSerialization.jsonObject(with: resultsData) as? [String: Any],
+       let decoderResults = results["decoderResults"] as? [Any],
+       let first = decoderResults.first {
+      label = first
+    }
+
+    let stateJson: [String: Any] = [
+      "acceptState": state.acceptState.rawValue,
+      "canReset": state.canReset,
+      "fieldsRead": state.fieldsRead,
+      "fieldCount": state.fieldCount,
+      "missing": state.missing,
+      "label": label
+    ]
+    guard let stateData = try? JSONSerialization.data(withJSONObject: stateJson) else { return nil }
+    return String(data: stateData, encoding: .utf8)
   }
     
 }

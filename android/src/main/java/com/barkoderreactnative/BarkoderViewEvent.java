@@ -14,6 +14,7 @@ class BarkoderViewEvent extends Event<BarkoderViewEvent> {
   static final String CONFIG_CREATED = "topBarkoderConfigCreated";
   static final String RESULT = "topBarkoderResult";
   static final String CLOSE_BUTTON_TAPPED = "topCloseButtonTapped";
+  static final String SCAN_LAYOUT_STATE_CHANGED = "topScanLayoutStateChanged";
 
   private final String eventName;
   private final WritableMap eventData;

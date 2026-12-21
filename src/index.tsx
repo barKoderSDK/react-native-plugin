@@ -107,6 +107,20 @@ function numbers(values: number[]): number[] {
   return values.map(num);
 }
 
+function strings(values: string[]): string[] {
+  if (!Array.isArray(values)) {
+    throw new Error(`Expected an array of strings, got ${describe(values)}`);
+  }
+
+  return values.map((value) => {
+    if (value === null || value === undefined) {
+      throw new Error(`Expected a string, got ${describe(value)}`);
+    }
+
+    return str(value);
+  });
+}
+
 function barkoderError(code: string | undefined, message: string | undefined): Barkoder.BarkoderError {
   return new Barkoder.BarkoderError(JSON.stringify({ code, message }));
 }
@@ -155,6 +169,10 @@ export class BarkoderView extends React.Component<BarkoderReactNativeProps> {
     this._barkoder._emitCloseFromNative();
   };
 
+  private _onScanLayoutStateChanged = (event: { nativeEvent: { data: string } }) => {
+    this._barkoder._emitScanLayoutStateFromNative(event.nativeEvent.data);
+  };
+
   // Kept so subclasses that call super.componentWillUnmount() keep working
   componentWillUnmount(): void {}
 
@@ -174,6 +192,7 @@ export class BarkoderView extends React.Component<BarkoderReactNativeProps> {
         onBarkoderConfigCreated={this._onBarkoderConfigCreated}
         onBarkoderResult={this._onBarkoderResult}
         onCloseButtonTapped={this._onCloseButtonTapped}
+        onScanLayoutStateChanged={this._onScanLayoutStateChanged}
       />
     );
   }
@@ -186,6 +205,8 @@ export class Barkoder {
   private _resultCallback: ResultCallback | undefined | null;
 
   private _closeCallback?: () => void;
+
+  private _scanLayoutStateCallback?: (state: Barkoder.BarkoderScanLayoutState) => void;
 
   constructor(barkoderViewRef: React.RefObject<any>) {
     this._barkoderViewRef = barkoderViewRef;
@@ -264,6 +285,21 @@ export class Barkoder {
 
   _emitCloseFromNative = () => {
     this._closeCallback?.();
+  };
+
+  /**
+   * Registers a callback for the state of the scan layout Reset / Accept buttons (scan layouts in AR mode).
+   * It's called whenever the buttons' state changes or a field is confirmed, also when the buttons are hidden
+   * and with auto accept. Set the buttons up with configureScanLayoutButtons.
+   *
+   * @param callback - Function that receives the Barkoder.BarkoderScanLayoutState.
+   */
+  onScanLayoutStateChanged(callback: (state: Barkoder.BarkoderScanLayoutState) => void) {
+    this._scanLayoutStateCallback = callback;
+  }
+
+  _emitScanLayoutStateFromNative = (data: string) => {
+    this._scanLayoutStateCallback?.(new Barkoder.BarkoderScanLayoutState(JSON.parse(data)));
   };
 
   /**
@@ -1104,27 +1140,11 @@ export class Barkoder {
   }
 
   /**
-   * With result confirmation on: a barcode still being confirmed starts its confirmation over when another barcode is read and it hasn't been read for this many milliseconds. 0 turns it off (default).
-   * @param resetMs - The time in milliseconds.
-   */
-  setResultConfirmationResetOnNewBarcodeMs(resetMs: number) {
-    this._run((viewTag) => this._native().setResultConfirmationResetOnNewBarcodeMs(viewTag, num(resetMs)));
-  }
-
-  /**
    * Retrieves the minimum time (in milliseconds) a barcode must stay in view before it is returned.
    * @returns {Promise<number>} A promise that resolves with the minimum confirmation duration in milliseconds.
    */
   getResultConfirmationMinDurationMs(): Promise<number> {
     return this._call((viewTag) => this._native().getResultConfirmationMinDurationMs(viewTag));
-  }
-
-  /**
-   * Retrieves the time (in milliseconds) after which a barcode still being confirmed starts its confirmation over when another barcode is read.
-   * @returns A promise that resolves with the time (in milliseconds) after which a barcode still being confirmed starts its confirmation over when another barcode is read.
-   */
-  getResultConfirmationResetOnNewBarcodeMs(): Promise<number> {
-    return this._call((viewTag) => this._native().getResultConfirmationResetOnNewBarcodeMs(viewTag));
   }
 
   /**
@@ -1879,6 +1899,877 @@ export class Barkoder {
   showLogMessages(show: boolean) {
     this._run((viewTag) => this._native().showLogMessages(viewTag, bool(show)));
   }
+
+  /**
+   * Sets the corner radius (in points) of everything drawn outside AR mode: barcode locations, frame candidates and the outlines in result images. 0 gives sharp corners. Default is 4.
+   * @param cornerRadius - The corner radius in points.
+   */
+  setLocationCornerRadius(cornerRadius: number) {
+    this._run((viewTag) => this._native().setLocationCornerRadius(viewTag, num(cornerRadius)));
+  }
+
+  /**
+   * Retrieves the corner radius (in points) of everything drawn outside AR mode.
+   * @returns A promise that resolves with the corner radius (in points) of everything drawn outside AR mode.
+   */
+  getLocationCornerRadius(): Promise<number> {
+    return this._call((viewTag) => this._native().getLocationCornerRadius(viewTag));
+  }
+
+  /**
+   * Shows a gray outline where the decoder sees a barcode it hasn't read yet. The outline appears once the barcode has been seen for about 1 second (camera scanning only).
+   * @param showFrameCandidates - A boolean indicating whether to show frame candidates.
+   */
+  setShowFrameCandidates(showFrameCandidates: boolean) {
+    this._run((viewTag) => this._native().setShowFrameCandidates(viewTag, bool(showFrameCandidates)));
+  }
+
+  /**
+   * Retrieves whether frame candidates (barcodes seen but not read yet) are shown.
+   * @returns A promise that resolves with a boolean indicating whether frame candidates (barcodes seen but not read yet) are shown.
+   */
+  getShowFrameCandidates(): Promise<boolean> {
+    return this._call((viewTag) => this._native().getShowFrameCandidates(viewTag));
+  }
+
+  /**
+   * Enables or disables auto boost: while the user keeps aiming at a barcode the decoder sees but can't read, some frames decode it with stronger settings.
+   * Applies to the whole app. A result from a boosted frame has `extra.boosted == "1"`.
+   * @param autoBoostEnabled - A boolean indicating whether to enable auto boost.
+   */
+  setAutoBoostEnabled(autoBoostEnabled: boolean) {
+    this._run((viewTag) => this._native().setAutoBoostEnabled(viewTag, bool(autoBoostEnabled)));
+  }
+
+  /**
+   * Retrieves whether auto boost is enabled.
+   * @returns A promise that resolves with a boolean indicating whether auto boost is enabled.
+   */
+  isAutoBoostEnabled(): Promise<boolean> {
+    return this._call((viewTag) => this._native().isAutoBoostEnabled(viewTag));
+  }
+
+  /**
+   * With result confirmation on: a barcode still being confirmed starts its confirmation over when another barcode is read and it hasn't been read for this many milliseconds. 0 turns it off (default).
+   * @param resetMs - The time in milliseconds.
+   */
+  setResultConfirmationResetOnNewBarcodeMs(resetMs: number) {
+    this._run((viewTag) => this._native().setResultConfirmationResetOnNewBarcodeMs(viewTag, num(resetMs)));
+  }
+
+  /**
+   * Retrieves the time (in milliseconds) after which a barcode still being confirmed starts its confirmation over when another barcode is read.
+   * @returns A promise that resolves with the time (in milliseconds) after which a barcode still being confirmed starts its confirmation over when another barcode is read.
+   */
+  getResultConfirmationResetOnNewBarcodeMs(): Promise<number> {
+    return this._call((viewTag) => this._native().getResultConfirmationResetOnNewBarcodeMs(viewTag));
+  }
+
+  /**
+   * Sets the scan layout: the layout JSON, or the layout editor's packed form, as one string. An empty string removes the layout.
+   * Needs the OCR Text licence and the custom option `enable_ocr_functionality` set to 1. Every label comes back as one result of the `layout` type (barcodeType 44).
+   * @param scanLayout - The scan layout as one string.
+   */
+  setScanLayout(scanLayout: string) {
+    this._run((viewTag) => this._native().setScanLayout(viewTag, str(scanLayout)));
+  }
+
+  /**
+   * Retrieves the scan layout that is set; an empty string when there is none.
+   * @returns A promise that resolves with the scan layout that is set; an empty string when there is none.
+   */
+  getScanLayout(): Promise<string> {
+    return this._call((viewTag) => this._native().getScanLayout(viewTag));
+  }
+
+  /**
+   * Enables or disables the use of the gyroscope for AR tracking, which helps on fast turns and through blurred frames.
+   * @param useGyroscope - A boolean indicating whether to use the gyroscope.
+   */
+  setARUseGyroscope(useGyroscope: boolean) {
+    this._run((viewTag) => this._native().setARUseGyroscope(viewTag, bool(useGyroscope)));
+  }
+
+  /**
+   * Retrieves whether the gyroscope is used for AR tracking.
+   * @returns A promise that resolves with a boolean indicating whether the gyroscope is used for AR tracking.
+   */
+  getARUseGyroscope(): Promise<boolean> {
+    return this._call((viewTag) => this._native().getARUseGyroscope(viewTag));
+  }
+
+  /**
+   * Sets whether a barcode's AR box is hidden while the barcode is outside where the decoder reads (outside the region of interest, off the scan line, or away from the centre with center scan). Default is true.
+   * @param hideOutsideScanArea - A boolean indicating whether to hide the box.
+   */
+  setARHideOutsideScanArea(hideOutsideScanArea: boolean) {
+    this._run((viewTag) => this._native().setARHideOutsideScanArea(viewTag, bool(hideOutsideScanArea)));
+  }
+
+  /**
+   * Retrieves whether a barcode's AR box is hidden while the barcode is outside where the decoder reads.
+   * @returns A promise that resolves with a boolean indicating whether a barcode's AR box is hidden while the barcode is outside where the decoder reads.
+   */
+  getARHideOutsideScanArea(): Promise<boolean> {
+    return this._call((viewTag) => this._native().getARHideOutsideScanArea(viewTag));
+  }
+
+  /**
+   * Sets the corner radius of the AR boxes in points (scan layout boxes too). 0 gives sharp corners. Default is 4.
+   * @param cornerRadius - The corner radius in points.
+   */
+  setARCornerRadius(cornerRadius: number) {
+    this._run((viewTag) => this._native().setARCornerRadius(viewTag, num(cornerRadius)));
+  }
+
+  /**
+   * Retrieves the corner radius of the AR boxes in points.
+   * @returns A promise that resolves with the corner radius of the AR boxes in points.
+   */
+  getARCornerRadius(): Promise<number> {
+    return this._call((viewTag) => this._native().getARCornerRadius(viewTag));
+  }
+
+  /**
+   * Scan layouts in AR mode: returns the label by itself, without Accept / Reset buttons, once every field is confirmed, or 10 seconds after it was first read when its required fields are read.
+   * @param autoAccept - A boolean indicating whether to accept labels automatically.
+   */
+  setARScanLayoutAutoAccept(autoAccept: boolean) {
+    this._run((viewTag) => this._native().setARScanLayoutAutoAccept(viewTag, bool(autoAccept)));
+  }
+
+  /**
+   * Retrieves whether scan layout labels are returned by themselves in AR mode, without Accept / Reset buttons.
+   * @returns A promise that resolves with a boolean indicating whether scan layout labels are returned by themselves in AR mode, without Accept / Reset buttons.
+   */
+  getARScanLayoutAutoAccept(): Promise<boolean> {
+    return this._call((viewTag) => this._native().getARScanLayoutAutoAccept(viewTag));
+  }
+
+  /**
+   * Scan layouts in AR mode: writes a text field's value inside its box. False writes it above the box, like a header. Default is true.
+   * @param textInside - A boolean indicating whether to write the value inside the box.
+   */
+  setARScanLayoutTextInside(textInside: boolean) {
+    this._run((viewTag) => this._native().setARScanLayoutTextInside(viewTag, bool(textInside)));
+  }
+
+  /**
+   * Retrieves whether a scan layout text field's value is written inside its box in AR mode.
+   * @returns A promise that resolves with a boolean indicating whether a scan layout text field's value is written inside its box in AR mode.
+   */
+  getARScanLayoutTextInside(): Promise<boolean> {
+    return this._call((viewTag) => this._native().getARScanLayoutTextInside(viewTag));
+  }
+
+  /**
+   * Sets how gently an AR box starts gliding (0 to 1). Works like a CSS cubic-bezier curve together with the deceleration.
+   * @param acceleration - A value from 0 to 1.
+   */
+  setARLocationTransitionAcceleration(acceleration: number) {
+    this._run((viewTag) => this._native().setARLocationTransitionAcceleration(viewTag, num(acceleration)));
+  }
+
+  /**
+   * Retrieves how gently an AR box starts gliding (0 to 1).
+   * @returns A promise that resolves with a value from 0 to 1.
+   */
+  getARLocationTransitionAcceleration(): Promise<number> {
+    return this._call((viewTag) => this._native().getARLocationTransitionAcceleration(viewTag));
+  }
+
+  /**
+   * Sets how gently an AR box stops gliding (0 to 1).
+   * @param deceleration - A value from 0 to 1.
+   */
+  setARLocationTransitionDeceleration(deceleration: number) {
+    this._run((viewTag) => this._native().setARLocationTransitionDeceleration(viewTag, num(deceleration)));
+  }
+
+  /**
+   * Retrieves how gently an AR box stops gliding (0 to 1).
+   * @returns A promise that resolves with a value from 0 to 1.
+   */
+  getARLocationTransitionDeceleration(): Promise<number> {
+    return this._call((viewTag) => this._native().getARLocationTransitionDeceleration(viewTag));
+  }
+
+  /**
+   * Sets how long a new AR box takes to fade in, in milliseconds.
+   * @param appearDurationMs - The duration in milliseconds.
+   */
+  setARAppearDurationMs(appearDurationMs: number) {
+    this._run((viewTag) => this._native().setARAppearDurationMs(viewTag, num(appearDurationMs)));
+  }
+
+  /**
+   * Retrieves how long a new AR box takes to fade in, in milliseconds.
+   * @returns A promise that resolves with the duration in milliseconds.
+   */
+  getARAppearDurationMs(): Promise<number> {
+    return this._call((viewTag) => this._native().getARAppearDurationMs(viewTag));
+  }
+
+  /**
+   * Sets the size a new AR box starts at, as a percent of the box: above 100 it shrinks onto the barcode, below 100 it grows.
+   * @param appearStartPercent - The start size as a percent of the box.
+   */
+  setARAppearStartPercent(appearStartPercent: number) {
+    this._run((viewTag) => this._native().setARAppearStartPercent(viewTag, num(appearStartPercent)));
+  }
+
+  /**
+   * Retrieves the size a new AR box starts at, as a percent of the box.
+   * @returns A promise that resolves with the size a new AR box starts at, as a percent of the box.
+   */
+  getARAppearStartPercent(): Promise<number> {
+    return this._call((viewTag) => this._native().getARAppearStartPercent(viewTag));
+  }
+
+  /**
+   * Sets how a new AR box settles onto the barcode: 0 smoothstep, 1 linear, 2 to 4 ease-out (quadratic, cubic, quintic).
+   * @param appearCurve - The curve, 0 to 4.
+   */
+  setARAppearCurve(appearCurve: number) {
+    this._run((viewTag) => this._native().setARAppearCurve(viewTag, num(appearCurve)));
+  }
+
+  /**
+   * Retrieves how a new AR box settles onto the barcode: 0 smoothstep, 1 linear, 2 to 4 ease-out.
+   * @returns A promise that resolves with the curve, 0 to 4.
+   */
+  getARAppearCurve(): Promise<number> {
+    return this._call((viewTag) => this._native().getARAppearCurve(viewTag));
+  }
+
+  /**
+   * Sets the camera speed (percent of the image per frame) below which an AR box hidden after a fast move shows again. 0 shows it at once.
+   * @param revealMaxSpeed - The speed as a percent of the image per frame.
+   */
+  setARRevealMaxSpeedPercent(revealMaxSpeed: number) {
+    this._run((viewTag) => this._native().setARRevealMaxSpeedPercent(viewTag, num(revealMaxSpeed)));
+  }
+
+  /**
+   * Retrieves the camera speed (percent of the image per frame) below which a hidden AR box shows again.
+   * @returns A promise that resolves with the camera speed (percent of the image per frame) below which a hidden AR box shows again.
+   */
+  getARRevealMaxSpeedPercent(): Promise<number> {
+    return this._call((viewTag) => this._native().getARRevealMaxSpeedPercent(viewTag));
+  }
+
+  /**
+   * Sets how far (in barcode sizes) an AR box glides to a corrected position; farther, it's drawn anew. 0 never glides.
+   * @param glideMaxJump - The distance in barcode sizes.
+   */
+  setARGlideMaxJump(glideMaxJump: number) {
+    this._run((viewTag) => this._native().setARGlideMaxJump(viewTag, num(glideMaxJump)));
+  }
+
+  /**
+   * Retrieves how far (in barcode sizes) an AR box glides to a corrected position.
+   * @returns A promise that resolves with the distance in barcode sizes.
+   */
+  getARGlideMaxJump(): Promise<number> {
+    return this._call((viewTag) => this._native().getARGlideMaxJump(viewTag));
+  }
+
+  /**
+   * Lets the decoder skip the codes AR tracking holds steadily, so each frame it only looks for new codes (much less work with many codes in view). A skipped code is still read again every `skipRefreshMs`. Default is true.
+   * @param skipTrackedRegions - A boolean indicating whether to skip the codes AR tracking holds.
+   */
+  setARSkipTrackedRegions(skipTrackedRegions: boolean) {
+    this._run((viewTag) => this._native().setARSkipTrackedRegions(viewTag, bool(skipTrackedRegions)));
+  }
+
+  /**
+   * Retrieves whether the decoder skips the codes AR tracking holds steadily.
+   * @returns A promise that resolves with a boolean indicating whether the decoder skips the codes AR tracking holds steadily.
+   */
+  getARSkipTrackedRegions(): Promise<boolean> {
+    return this._call((viewTag) => this._native().getARSkipTrackedRegions(viewTag));
+  }
+
+  /**
+   * With the skip on (`setARSkipTrackedRegions`): a skipped code is read again this long after its last read, in milliseconds (give or take a fifth per code). Default is 1500.
+   * @param skipRefreshMs - The time in milliseconds.
+   */
+  setARSkipRefreshMs(skipRefreshMs: number) {
+    this._run((viewTag) => this._native().setARSkipRefreshMs(viewTag, num(skipRefreshMs)));
+  }
+
+  /**
+   * Retrieves how long after its last read a skipped code is read again, in milliseconds.
+   * @returns A promise that resolves with how long after its last read a skipped code is read again, in milliseconds.
+   */
+  getARSkipRefreshMs(): Promise<number> {
+    return this._call((viewTag) => this._native().getARSkipRefreshMs(viewTag));
+  }
+
+  /**
+   * With the skip on: the decoder stops after this many results per frame (only new codes are left to find). 0 keeps 200, as without the skip. Default is 0.
+   * @param skipMaxResults - The number of results; 0 for 200.
+   */
+  setARSkipMaxResults(skipMaxResults: number) {
+    this._run((viewTag) => this._native().setARSkipMaxResults(viewTag, num(skipMaxResults)));
+  }
+
+  /**
+   * Retrieves the decoder's results limit per frame while the skip is on (0: 200).
+   * @returns A promise that resolves with the decoder's results limit per frame while the skip is on (0: 200).
+   */
+  getARSkipMaxResults(): Promise<number> {
+    return this._call((viewTag) => this._native().getARSkipMaxResults(viewTag));
+  }
+
+  /**
+   * With the skip on: codes are skipped only while the camera moves slower than this percent of the image's long side per frame; faster, every code is read. Default is 5.
+   * @param skipMaxSpeed - The speed as a percent of the image per frame.
+   */
+  setARSkipMaxSpeedPercent(skipMaxSpeed: number) {
+    this._run((viewTag) => this._native().setARSkipMaxSpeedPercent(viewTag, num(skipMaxSpeed)));
+  }
+
+  /**
+   * Retrieves the camera speed (percent of the image's long side per frame) below which codes are skipped.
+   * @returns A promise that resolves with the camera speed (percent of the image's long side per frame) below which codes are skipped.
+   */
+  getARSkipMaxSpeedPercent(): Promise<number> {
+    return this._call((viewTag) => this._native().getARSkipMaxSpeedPercent(viewTag));
+  }
+
+  /**
+   * With the skip on: codes are also skipped while the camera moves, as long as their look was confirmed in the last 300 ms (a blurred look isn't, so a fast pan reads them again). False skips them only while the camera is still. Default is false.
+   * @param lookWhileMoving - A boolean indicating whether to skip codes while the camera moves.
+   */
+  setARSkipLookWhileMoving(lookWhileMoving: boolean) {
+    this._run((viewTag) => this._native().setARSkipLookWhileMoving(viewTag, bool(lookWhileMoving)));
+  }
+
+  /**
+   * Retrieves whether codes are also skipped while the camera moves.
+   * @returns A promise that resolves with a boolean indicating whether codes are also skipped while the camera moves.
+   */
+  getARSkipLookWhileMoving(): Promise<boolean> {
+    return this._call((viewTag) => this._native().getARSkipLookWhileMoving(viewTag));
+  }
+
+  /**
+   * With the skip on: the box of a code the decoder skipped on its last frame is drawn a shade darker. Default is false.
+   * @param showSkippedShade - A boolean indicating whether to draw skipped codes a shade darker.
+   */
+  setARShowSkippedShade(showSkippedShade: boolean) {
+    this._run((viewTag) => this._native().setARShowSkippedShade(viewTag, bool(showSkippedShade)));
+  }
+
+  /**
+   * Retrieves whether the box of a skipped code is drawn a shade darker.
+   * @returns A promise that resolves with a boolean indicating whether the box of a skipped code is drawn a shade darker.
+   */
+  getARShowSkippedShade(): Promise<boolean> {
+    return this._call((viewTag) => this._native().getARShowSkippedShade(viewTag));
+  }
+
+  /**
+   * Sets how far ahead (at most, in milliseconds) an AR box is drawn along its motion, making up for the camera's delay. 0 draws it where its camera frame had it. Default is 120.
+   * @param predictionMaxMs - The time in milliseconds.
+   */
+  setARPredictionMaxMs(predictionMaxMs: number) {
+    this._run((viewTag) => this._native().setARPredictionMaxMs(viewTag, num(predictionMaxMs)));
+  }
+
+  /**
+   * Sets AR mode's decoding timeout in milliseconds: a frame's decode stops after this long. Used instead of the decoder's decoding timeout. 0 means no limit. Default is 400.
+   * @param decodingTimeoutMs - The time in milliseconds.
+   */
+  setARDecodingTimeoutMs(decodingTimeoutMs: number) {
+    this._run((viewTag) => this._native().setARDecodingTimeoutMs(viewTag, num(decodingTimeoutMs)));
+  }
+
+  /**
+   * Retrieves how far ahead (at most, in milliseconds) an AR box is drawn along its motion.
+   * @returns A promise that resolves with how far ahead (at most, in milliseconds) an AR box is drawn along its motion.
+   */
+  getARPredictionMaxMs(): Promise<number> {
+    return this._call((viewTag) => this._native().getARPredictionMaxMs(viewTag));
+  }
+
+  /**
+   * Retrieves AR mode's decoding timeout in milliseconds.
+   * @returns A promise that resolves with AR mode's decoding timeout in milliseconds.
+   */
+  getARDecodingTimeoutMs(): Promise<number> {
+    return this._call((viewTag) => this._native().getARDecodingTimeoutMs(viewTag));
+  }
+
+  /**
+   * Sets the QR decoding effort: -1 by decoding speed (default), 0 to 3.
+   * @param qrEffort - The level.
+   */
+  setQrEffort(qrEffort: number) {
+    this._run((viewTag) => this._native().setQrEffort(viewTag, num(qrEffort)));
+  }
+
+  /**
+   * Retrieves the QR decoding effort.
+   * @returns A promise that resolves with the QR decoding effort.
+   */
+  getQrEffort(): Promise<number> {
+    return this._call((viewTag) => this._native().getQrEffort(viewTag));
+  }
+
+  /**
+   * Sets the QR module grid pass on unread 2D regions: -1 by decoding speed (default), 0 off, 1 to 3.
+   * @param qrSmartGrid - The level.
+   */
+  setQrSmartGrid(qrSmartGrid: number) {
+    this._run((viewTag) => this._native().setQrSmartGrid(viewTag, num(qrSmartGrid)));
+  }
+
+  /**
+   * Retrieves the QR module grid pass level.
+   * @returns A promise that resolves with the QR module grid pass level.
+   */
+  getQrSmartGrid(): Promise<number> {
+    return this._call((viewTag) => this._native().getQrSmartGrid(viewTag));
+  }
+
+  /**
+   * Sets QR deblurring for blurred symbols: 0 off (default), 1 fast to 3 best and slowest.
+   * @param qrDeblur - The level.
+   */
+  setQrDeblur(qrDeblur: number) {
+    this._run((viewTag) => this._native().setQrDeblur(viewTag, num(qrDeblur)));
+  }
+
+  /**
+   * Retrieves the QR deblurring level.
+   * @returns A promise that resolves with the QR deblurring level.
+   */
+  getQrDeblur(): Promise<number> {
+    return this._call((viewTag) => this._native().getQrDeblur(viewTag));
+  }
+
+  /**
+   * Sets the Datamatrix decoding effort: -1 by decoding speed (default), 0 to 2.
+   * @param datamatrixEffort - The level.
+   */
+  setDatamatrixEffort(datamatrixEffort: number) {
+    this._run((viewTag) => this._native().setDatamatrixEffort(viewTag, num(datamatrixEffort)));
+  }
+
+  /**
+   * Retrieves the Datamatrix decoding effort.
+   * @returns A promise that resolves with the Datamatrix decoding effort.
+   */
+  getDatamatrixEffort(): Promise<number> {
+    return this._call((viewTag) => this._native().getDatamatrixEffort(viewTag));
+  }
+
+  /**
+   * Sets the Datamatrix module grid pass on unread 2D regions: -1 by decoding speed (default), 0 off, 1 to 3.
+   * @param datamatrixSmartGrid - The level.
+   */
+  setDatamatrixSmartGrid(datamatrixSmartGrid: number) {
+    this._run((viewTag) => this._native().setDatamatrixSmartGrid(viewTag, num(datamatrixSmartGrid)));
+  }
+
+  /**
+   * Retrieves the Datamatrix module grid pass level.
+   * @returns A promise that resolves with the Datamatrix module grid pass level.
+   */
+  getDatamatrixSmartGrid(): Promise<number> {
+    return this._call((viewTag) => this._native().getDatamatrixSmartGrid(viewTag));
+  }
+
+  /**
+   * Sets Datamatrix deblurring for blurred symbols: 0 off (default), 1 fast to 3 best and slowest.
+   * @param datamatrixDeblur - The level.
+   */
+  setDatamatrixDeblur(datamatrixDeblur: number) {
+    this._run((viewTag) => this._native().setDatamatrixDeblur(viewTag, num(datamatrixDeblur)));
+  }
+
+  /**
+   * Retrieves the Datamatrix deblurring level.
+   * @returns A promise that resolves with the Datamatrix deblurring level.
+   */
+  getDatamatrixDeblur(): Promise<number> {
+    return this._call((viewTag) => this._native().getDatamatrixDeblur(viewTag));
+  }
+
+  /**
+   * Sets the PDF417 decoding effort (also MicroPDF417): -1 by decoding speed (default), 0 to 3.
+   * @param pdf417Effort - The level.
+   */
+  setPdf417Effort(pdf417Effort: number) {
+    this._run((viewTag) => this._native().setPdf417Effort(viewTag, num(pdf417Effort)));
+  }
+
+  /**
+   * Retrieves the PDF417 decoding effort.
+   * @returns A promise that resolves with the PDF417 decoding effort.
+   */
+  getPdf417Effort(): Promise<number> {
+    return this._call((viewTag) => this._native().getPdf417Effort(viewTag));
+  }
+
+  /**
+   * Sets PDF417 deblurring for blurred symbols: 0 off (default), 1 fast to 3 best and slowest.
+   * @param pdf417Deblur - The level.
+   */
+  setPdf417Deblur(pdf417Deblur: number) {
+    this._run((viewTag) => this._native().setPdf417Deblur(viewTag, num(pdf417Deblur)));
+  }
+
+  /**
+   * Retrieves the PDF417 deblurring level.
+   * @returns A promise that resolves with the PDF417 deblurring level.
+   */
+  getPdf417Deblur(): Promise<number> {
+    return this._call((viewTag) => this._native().getPdf417Deblur(viewTag));
+  }
+
+  /**
+   * Sets the Aztec module grid pass on unread 2D regions (also Aztec Compact): -1 by decoding speed (default), 0 off, 1 to 3.
+   * @param aztecSmartGrid - The level.
+   */
+  setAztecSmartGrid(aztecSmartGrid: number) {
+    this._run((viewTag) => this._native().setAztecSmartGrid(viewTag, num(aztecSmartGrid)));
+  }
+
+  /**
+   * Retrieves the Aztec module grid pass level.
+   * @returns A promise that resolves with the Aztec module grid pass level.
+   */
+  getAztecSmartGrid(): Promise<number> {
+    return this._call((viewTag) => this._native().getAztecSmartGrid(viewTag));
+  }
+
+  /**
+   * Sets Aztec deblurring for blurred symbols (also Aztec Compact): 0 off (default), 1 to 2 best and slowest.
+   * @param aztecDeblur - The level.
+   */
+  setAztecDeblur(aztecDeblur: number) {
+    this._run((viewTag) => this._native().setAztecDeblur(viewTag, num(aztecDeblur)));
+  }
+
+  /**
+   * Retrieves the Aztec deblurring level.
+   * @returns A promise that resolves with the Aztec deblurring level.
+   */
+  getAztecDeblur(): Promise<number> {
+    return this._call((viewTag) => this._native().getAztecDeblur(viewTag));
+  }
+
+  /**
+   * Sets Code 128 deblurring: 0 off, 1 fast, 2 normal, 3 slow.
+   * @param code128Deblur - The level.
+   */
+  setCode128Deblur(code128Deblur: number) {
+    this._run((viewTag) => this._native().setCode128Deblur(viewTag, num(code128Deblur)));
+  }
+
+  /**
+   * Sets the decoding timeout in milliseconds: a frame's decode stops after this long. 0 means no limit (default). AR mode uses setARDecodingTimeoutMs instead.
+   * @param decodingTimeoutMs - The time in milliseconds.
+   */
+  setDecodingTimeoutMs(decodingTimeoutMs: number) {
+    this._run((viewTag) => this._native().setDecodingTimeoutMs(viewTag, num(decodingTimeoutMs)));
+  }
+
+  /**
+   * Retrieves the Code 128 deblurring level.
+   * @returns A promise that resolves with the Code 128 deblurring level.
+   */
+  getCode128Deblur(): Promise<number> {
+    return this._call((viewTag) => this._native().getCode128Deblur(viewTag));
+  }
+
+  /**
+   * Retrieves the decoding timeout in milliseconds.
+   * @returns A promise that resolves with the decoding timeout in milliseconds.
+   */
+  getDecodingTimeoutMs(): Promise<number> {
+    return this._call((viewTag) => this._native().getDecodingTimeoutMs(viewTag));
+  }
+
+  /**
+   * Checks a scan layout without setting it.
+   * @param layout - The scan layout as one string.
+   * @returns A promise that resolves with an empty string when the layout can be used, otherwise with what's wrong with it.
+   */
+  checkScanLayout(layout: string): Promise<string> {
+    return this._call((viewTag) => this._native().checkScanLayout(viewTag, str(layout)));
+  }
+
+  /**
+   * Drops the scan layout label being collected; the next frame starts a new one. In AR mode this is the Reset button.
+   */
+  resetScanLayout() {
+    this._run((viewTag) => this._native().resetScanLayout(viewTag));
+  }
+
+  /**
+   * Returns the scan layout label collected so far (once its required fields are read) and starts the next one.
+   * In AR mode this is the Accept button.
+   */
+  acceptScanLayout() {
+    this._run((viewTag) => this._native().acceptScanLayout(viewTag));
+  }
+
+  /**
+   * Configures the Reset / Accept buttons shown inside the preview for scan layouts in AR mode. Every option is optional; one left out keeps its default.
+   * Their state comes to the onScanLayoutStateChanged callback, also when the buttons are hidden and with auto accept.
+   * @param options - An object with any of:
+   * visible - Show the buttons. False hides them so the app can draw its own; the callback still gets their state.
+   * frame - Position and size of the buttons in points, inside the scanner view. Default: at the bottom, centred, about 80 % of the width, 46 points high.
+   * resetTitle, acceptTitle - Button titles. Default "Reset" and "Accept".
+   * resetIcon, acceptIcon - Button icons as Base64-encoded image strings.
+   * titleColor - Title color. Hex string; default white.
+   * resetColor - Reset button color. Hex string; default red.
+   * acceptColorWaiting - Accept button color while required fields aren't read yet (the button is disabled). Hex string; default dark gray.
+   * acceptColorRequired - Accept button color when the required fields are read but an optional one isn't. Hex string; default orange.
+   * acceptColorComplete - Accept button color when every field is read. Hex string; default green.
+   * cornerRadius - Corner radius of the buttons in points. Default 12.
+   */
+  configureScanLayoutButtons(options: {
+    visible?: boolean;
+    frame?: { x: number; y: number; width: number; height: number };
+    resetTitle?: string;
+    acceptTitle?: string;
+    resetIcon?: string;
+    acceptIcon?: string;
+    titleColor?: string;
+    resetColor?: string;
+    acceptColorWaiting?: string;
+    acceptColorRequired?: string;
+    acceptColorComplete?: string;
+    cornerRadius?: number;
+  } = {}) {
+    this._run((viewTag) => {
+      // Sent as JSON, so every option can be left out; one left out (or null) keeps its default
+      const given = options ?? {};
+      const optionsJson: { [key: string]: any } = {};
+
+      if (given.visible != null) optionsJson.visible = bool(given.visible);
+      if (given.frame != null) {
+        optionsJson.frame = {
+          x: num(given.frame.x),
+          y: num(given.frame.y),
+          width: num(given.frame.width),
+          height: num(given.frame.height),
+        };
+      }
+      for (const key of ['resetTitle', 'acceptTitle', 'resetIcon', 'acceptIcon', 'titleColor', 'resetColor',
+        'acceptColorWaiting', 'acceptColorRequired', 'acceptColorComplete'] as const) {
+        if (given[key] != null) optionsJson[key] = str(given[key] as string);
+      }
+      if (given.cornerRadius != null) optionsJson.cornerRadius = num(given.cornerRadius);
+
+      this._native().configureScanLayoutButtons(viewTag, JSON.stringify(optionsJson));
+    });
+  }
+
+  /**
+   * Meters auto exposure on the middle of the region of interest instead of the camera's own metering.
+   * @param sizePercent - The metered area as a percent of the region (for example 30). 0 turns it off (default).
+   */
+  setRoiExposureMetering(sizePercent: number) {
+    this._run((viewTag) => this._native().setRoiExposureMetering(viewTag, num(sizePercent)));
+  }
+
+  /**
+   * Sets the OCR Text recognition languages, for example ["en", "de"]; the order is the priority. An empty array uses the recognizer's defaults. `getAvailableTextLanguages` lists the codes this build accepts.
+   * @param languages - Language codes.
+   */
+  setOcrTextLanguages(languages: string[]) {
+    this._run((viewTag) => this._native().setOcrTextLanguages(viewTag, strings(languages)));
+  }
+
+  /**
+   * Retrieves the OCR Text recognition languages.
+   * @returns A promise that resolves with the language codes.
+   */
+  getOcrTextLanguages(): Promise<string[]> {
+    return this._call((viewTag) => this._native().getOcrTextLanguages(viewTag));
+  }
+
+  /**
+   * Retrieves the OCR Text recognition languages this build can read, the codes `setOcrTextLanguages` accepts. Empty without the OCR Text decoder.
+   * @returns A promise that resolves with the language codes.
+   */
+  getAvailableTextLanguages(): Promise<string[]> {
+    return this._call((viewTag) => this._native().getAvailableTextLanguages(viewTag));
+  }
+
+  /**
+   * Adds an ML model (a .bkm file) for the given type from a file path.
+   * @param type - The model type.
+   * @param path - The path of the model file.
+   * @param name - Optional name for the model.
+   * @returns A promise that resolves with a Barkoder.BarkoderMLModelResult: `result` is the model's index within its type, -1 refused, -2 a model of another type; `error` has the reason.
+   */
+  addMLModelFile(type: Barkoder.BarkoderMLModelType, path: string, name?: string): Promise<Barkoder.BarkoderMLModelResult> {
+    return this._call((viewTag) => this._native().addMLModelFile(viewTag, num(type), str(path), str(name ?? '')))
+      .then((result) => new Barkoder.BarkoderMLModelResult(result));
+  }
+
+  /**
+   * Adds an ML model for the given type from its bytes.
+   * @param type - The model type.
+   * @param base64 - The model's bytes as a Base64 string.
+   * @param name - Optional name for the model.
+   * @returns A promise that resolves with a Barkoder.BarkoderMLModelResult, like addMLModelFile.
+   */
+  addMLModelData(type: Barkoder.BarkoderMLModelType, base64: string, name?: string): Promise<Barkoder.BarkoderMLModelResult> {
+    return this._call((viewTag) => this._native().addMLModelData(viewTag, num(type), str(base64), str(name ?? '')))
+      .then((result) => new Barkoder.BarkoderMLModelResult(result));
+  }
+
+  /**
+   * Adds every ML model of the given type in a folder.
+   * @param type - The model type.
+   * @param path - The path of the folder.
+   * @returns A promise that resolves with a Barkoder.BarkoderMLModelResult: `result` is how many models of that type are now available, -1 when the folder can't be read; `error` lists the refused files.
+   */
+  addMLModelFolder(type: Barkoder.BarkoderMLModelType, path: string): Promise<Barkoder.BarkoderMLModelResult> {
+    return this._call((viewTag) => this._native().addMLModelFolder(viewTag, num(type), str(path)))
+      .then((result) => new Barkoder.BarkoderMLModelResult(result));
+  }
+
+  /**
+   * Selects the ML model of the given type by its index (0 = the built-in default).
+   * @param type - The model type.
+   * @param index - The model's index within its type.
+   * @returns A promise that resolves with a Barkoder.BarkoderMLModelResult: `result` 0, or -1 with the reason in `error` (the current model stays selected).
+   */
+  setMLModel(type: Barkoder.BarkoderMLModelType, index: number): Promise<Barkoder.BarkoderMLModelResult> {
+    return this._call((viewTag) => this._native().setMLModel(viewTag, num(type), num(index)))
+      .then((result) => new Barkoder.BarkoderMLModelResult(result));
+  }
+
+  /**
+   * Selects the ML model of the given type by its name.
+   * @param type - The model type.
+   * @param name - The model's name.
+   * @returns A promise that resolves with a Barkoder.BarkoderMLModelResult, like setMLModel.
+   */
+  setMLModelByName(type: Barkoder.BarkoderMLModelType, name: string): Promise<Barkoder.BarkoderMLModelResult> {
+    return this._call((viewTag) => this._native().setMLModelByName(viewTag, num(type), str(name)))
+      .then((result) => new Barkoder.BarkoderMLModelResult(result));
+  }
+
+  /**
+   * Retrieves how many ML models of the given type there are (built-in plus added).
+   * @param type - The model type.
+   * @returns A promise that resolves with the number of models.
+   */
+  getMLModelCount(type: Barkoder.BarkoderMLModelType): Promise<number> {
+    return this._call((viewTag) => this._native().getMLModelCount(viewTag, num(type)));
+  }
+
+  /**
+   * Retrieves information about the ML model of the given type at the given index (name, source, state, ...).
+   * @param type - The model type.
+   * @param index - The model's index within its type.
+   * @returns A promise that resolves with the model's information, or null for a wrong index.
+   */
+  getMLModelInfo(type: Barkoder.BarkoderMLModelType, index: number): Promise<Record<string, any> | null> {
+    // The native side gives the information as JSON
+    return this._call((viewTag) => this._native().getMLModelInfo(viewTag, num(type), num(index)))
+      .then((info) => (info ? JSON.parse(info) : null));
+  }
+
+  /**
+   * Retrieves the index of the selected ML model of the given type (0 = the built-in default, -1 when there is no model of that type).
+   * @param type - The model type.
+   * @returns A promise that resolves with the index of the selected model.
+   */
+  getMLModel(type: Barkoder.BarkoderMLModelType): Promise<number> {
+    return this._call((viewTag) => this._native().getMLModel(viewTag, num(type)));
+  }
+
+  /**
+   * Sets how a 1D barcode type is read: the SDK's choice (default), by segments, along lines, or both. Barcode types that aren't 1D ignore it. UPC-A / UPC-E / UPC-E1 / EAN-13 / EAN-8, ITF / ITF-14 and Code 39 / Code 32 share one decoder each, which uses the union of their methods.
+   * @param barcodeType - The barcode type.
+   * @param method - How it's read.
+   */
+  setBarcodeTypeDecodingMethod(barcodeType: Barkoder.BarcodeType, method: Barkoder.BarkoderDecodingMethod) {
+    this._run((viewTag) => this._native().setBarcodeTypeDecodingMethod(viewTag, num(barcodeType), num(method)));
+  }
+
+  /**
+   * Retrieves how a 1D barcode type is read.
+   * @param barcodeType - The barcode type.
+   * @returns A promise that resolves with the Barkoder.BarkoderDecodingMethod.
+   */
+  getBarcodeTypeDecodingMethod(barcodeType: Barkoder.BarcodeType): Promise<Barkoder.BarkoderDecodingMethod> {
+    return this._call((viewTag) => this._native().getBarcodeTypeDecodingMethod(viewTag, num(barcodeType)));
+  }
+
+  /**
+   * Sets a custom option of the barKoder lib whose value is text (setCustomOption is for numbers).
+   * @param option - The option's name.
+   * @param value - Its text.
+   * @returns A promise that resolves with 0, or -1 when this lib doesn't know the option.
+   */
+  setCustomOptionString(option: string, value: string): Promise<number> {
+    return this._call((viewTag) => this._native().setCustomOptionString(viewTag, str(option), str(value)));
+  }
+
+  /**
+   * Retrieves the text of a custom option set with setCustomOptionString; empty when the option isn't known or set.
+   * @param option - The option's name.
+   * @returns A promise that resolves with the option's text.
+   */
+  getCustomOptionString(option: string): Promise<string> {
+    return this._call((viewTag) => this._native().getCustomOptionString(viewTag, str(option)));
+  }
+
+  /**
+   * Sets a global option of the barKoder lib; it applies to every scanner in the app.
+   * @param option - The option.
+   * @param value - Its value.
+   * @returns A promise that resolves with the lib's result code.
+   */
+  setGlobalOption(option: Barkoder.BarkoderGlobalOption, value: number): Promise<number> {
+    return this._call((viewTag) => this._native().setGlobalOption(viewTag, num(option), num(value)));
+  }
+
+  /**
+   * Retrieves a global option of the barKoder lib.
+   * @param option - The option.
+   * @returns A promise that resolves with the option's value.
+   */
+  getGlobalOption(option: Barkoder.BarkoderGlobalOption): Promise<number> {
+    return this._call((viewTag) => this._native().getGlobalOption(viewTag, num(option)));
+  }
+
+  /**
+   * Adds an ML model shipped inside the app: on Android a file in android/app/src/main/assets, on iOS a file in the app
+   * bundle (Copy Bundle Resources); the path is relative to those (for example "models/my_model.bkm").
+   * @param type - The model type.
+   * @param path - The path in the app's assets / bundle.
+   * @param name - Optional name for the model.
+   * @returns A promise that resolves with a Barkoder.BarkoderMLModelResult, like addMLModelFile.
+   */
+  addMLModelAsset(type: Barkoder.BarkoderMLModelType, path: string, name?: string): Promise<Barkoder.BarkoderMLModelResult> {
+    return this._call((viewTag) => this._native().addMLModelAsset(viewTag, num(type), str(path), str(name ?? '')))
+      .then((result) => new Barkoder.BarkoderMLModelResult(result));
+  }
+
+  /**
+   * Adds every ML model of the given type in a folder shipped inside the app (as addMLModelAsset: android/app/src/main/assets
+   * on Android, the app bundle on iOS).
+   * @param type - The model type.
+   * @param path - The folder's path in the app's assets / bundle.
+   * @returns A promise that resolves with a Barkoder.BarkoderMLModelResult, like addMLModelFolder.
+   */
+  addMLModelAssets(type: Barkoder.BarkoderMLModelType, path: string): Promise<Barkoder.BarkoderMLModelResult> {
+    return this._call((viewTag) => this._native().addMLModelAssets(viewTag, num(type), str(path)))
+      .then((result) => new Barkoder.BarkoderMLModelResult(result));
+  }
 }
 
 // Keep these classes in this file, so we can have same "Barkoder" alias for the class and for the namespace
@@ -2004,7 +2895,51 @@ export namespace Barkoder {
     kix,
     japanesePost,
     maxiCode,
-    ocrText
+    ocrText,
+    rmqr,
+    pharmacode,
+    pharmacodeTwoTrack,
+    upu4State,
+    canadaPost,
+    hanXin,
+    mailmark,
+    cepnet
+  }
+
+  // What the scan layout Accept button can do now (Barkoder.BarkoderScanLayoutState)
+  export enum BarkoderScanLayoutAcceptState {
+    waiting,
+    required,
+    complete
+  }
+
+  export enum BarkoderMLModelType {
+    locator = 0,
+    mrzOcr = 1
+  }
+
+  // How a 1D barcode type is read (setBarcodeTypeDecodingMethod); barcode types that aren't 1D ignore it
+  export enum BarkoderDecodingMethod {
+    // The SDK's choice (default)
+    automatic = 0,
+    segmented = 1,
+    line = 2,
+    lineAndSegmented = 3
+  }
+
+  // Global options of the barKoder lib (setGlobalOption / getGlobalOption); they apply to every scanner in the app
+  export enum BarkoderGlobalOption {
+    // ML locator input size at decoding speed fast: long side in pixels (64-2048, rounded up to 32; 0 = built-in).
+    // Set before the scanner starts
+    mlInputSizeFast = 7,
+    // The same at decoding speed normal
+    mlInputSizeNormal = 8,
+    // The same at decoding speed slow
+    mlInputSizeSlow = 9,
+    // The same at decoding speed rigorous
+    mlInputSizeRigorous = 10,
+    // All CPU threads for decoding together (1-64; default 4, at most the cores; 0 = no limit)
+    maximumTotalThreads = 11
   }
 
   export class BarkoderConfig {
@@ -2035,6 +2970,9 @@ export namespace Barkoder {
     resultConfirmationTimeoutMs?: number;
     resultConfirmationMinDurationMs?: number;
     resultConfirmationResetOnNewBarcodeMs?: number;
+    locationCornerRadius?: number;
+    showFrameCandidates?: boolean;
+    autoBoostEnabled?: boolean;
     decoder?: DekoderConfig;
     arConfig?: BarkoderARConfig;
 
@@ -2071,6 +3009,9 @@ export namespace Barkoder {
         "resultConfirmationTimeoutMs": this.resultConfirmationTimeoutMs,
         "resultConfirmationMinDurationMs": this.resultConfirmationMinDurationMs,
         "resultConfirmationResetOnNewBarcodeMs": this.resultConfirmationResetOnNewBarcodeMs,
+        "locationCornerRadius": this.locationCornerRadius,
+        "showFrameCandidates": this.showFrameCandidates,
+        "autoBoostEnabled": this.autoBoostEnabled,
         "decoder": this.decoder?.toMap(),
         "arConfig": this.arConfig?.toMap()
       };
@@ -2080,7 +3021,7 @@ export namespace Barkoder {
   }
 
   export class DekoderConfig {
-    aztec?: BarcodeConfig;
+    aztec?: AztecBarcodeConfig;
     aztecCompact?: BarcodeConfig;
     qr?: QRBarcodeConfig;
     qrMicro?: BarcodeConfigWithDpmMode;
@@ -2095,9 +3036,9 @@ export namespace Barkoder {
     upcE1?: BarcodeConfig;
     ean13?: BarcodeConfig;
     ean8?: BarcodeConfig;
-    pdf417?: BarcodeConfig;
+    pdf417?: PDF417BarcodeConfig;
     pdf417Micro?: BarcodeConfig;
-    datamatrix?: BarcodeConfigWithDpmMode;
+    datamatrix?: DatamatrixBarcodeConfig;
     code25?: BarcodeConfig;
     interleaved25?: BarcodeConfig;
     itf14?: BarcodeConfig;
@@ -2121,6 +3062,14 @@ export namespace Barkoder {
     japanesePost?: BarcodeConfig;
     maxiCode?: BarcodeConfig;
     ocrText?: BarcodeConfig;
+    rmqr?: BarcodeConfig;
+    pharmacode?: BarcodeConfigWithLength;
+    pharmacodeTwoTrack?: BarcodeConfigWithLength;
+    upu4State?: BarcodeConfig;
+    canadaPost?: BarcodeConfig;
+    hanXin?: BarcodeConfig;
+    mailmark?: BarcodeConfig;
+    cepnet?: BarcodeConfig;
     general?: GeneralSettings;
 
     constructor(config: Partial<DekoderConfig>) {
@@ -2170,6 +3119,14 @@ export namespace Barkoder {
         'Japanese Post': this.japanesePost?.toMap(),
         'MaxiCode': this.maxiCode?.toMap(),
         'OCR Text': this.ocrText?.toMap(),
+        'rMQR': this.rmqr?.toMap(),
+        'Pharmacode': this.pharmacode?.toMap(),
+        'Pharmacode Two-Track': this.pharmacodeTwoTrack?.toMap(),
+        'UPU 4-State': this.upu4State?.toMap(),
+        'Canada Post': this.canadaPost?.toMap(),
+        'Han Xin': this.hanXin?.toMap(),
+        'Mailmark': this.mailmark?.toMap(),
+        'CEPNet': this.cepnet?.toMap(),
         'general': this.general?.toMap()
       }
 
@@ -2204,7 +3161,27 @@ export namespace Barkoder {
     headerHorizontalTextMargin?: number;
     headerVerticalTextMargin?: number;
     headerTextFormat?: string;
-  
+    useGyroscope?: boolean;
+    hideOutsideScanArea?: boolean;
+    cornerRadius?: number;
+    scanLayoutAutoAccept?: boolean;
+    scanLayoutTextInside?: boolean;
+    locationTransitionAcceleration?: number;
+    locationTransitionDeceleration?: number;
+    appearDurationMs?: number;
+    appearStartPercent?: number;
+    appearCurve?: number;
+    revealMaxSpeedPercent?: number;
+    glideMaxJump?: number;
+    skipTrackedRegions?: boolean;
+    skipRefreshMs?: number;
+    skipMaxResults?: number;
+    skipMaxSpeedPercent?: number;
+    skipLookWhileMoving?: boolean;
+    showSkippedShade?: boolean;
+    predictionMaxMs?: number;
+    decodingTimeoutMs?: number;
+
     constructor(config: Partial<BarkoderARConfig>) {
       Object.assign(this, config);
     }
@@ -2236,7 +3213,27 @@ export namespace Barkoder {
         "headerTextColorNonSelected": this.headerTextColorNonSelected,
         "headerHorizontalTextMargin": this.headerHorizontalTextMargin,
         "headerVerticalTextMargin": this.headerVerticalTextMargin,
-        "headerTextFormat": this.headerTextFormat
+        "headerTextFormat": this.headerTextFormat,
+        "useGyroscope": this.useGyroscope,
+        "hideOutsideScanArea": this.hideOutsideScanArea,
+        "cornerRadius": this.cornerRadius,
+        "scanLayoutAutoAccept": this.scanLayoutAutoAccept,
+        "scanLayoutTextInside": this.scanLayoutTextInside,
+        "locationTransitionAcceleration": this.locationTransitionAcceleration,
+        "locationTransitionDeceleration": this.locationTransitionDeceleration,
+        "appearDurationMs": this.appearDurationMs,
+        "appearStartPercent": this.appearStartPercent,
+        "appearCurve": this.appearCurve,
+        "revealMaxSpeedPercent": this.revealMaxSpeedPercent,
+        "glideMaxJump": this.glideMaxJump,
+        "skipTrackedRegions": this.skipTrackedRegions,
+        "skipRefreshMs": this.skipRefreshMs,
+        "skipMaxResults": this.skipMaxResults,
+        "skipMaxSpeedPercent": this.skipMaxSpeedPercent,
+        "skipLookWhileMoving": this.skipLookWhileMoving,
+        "showSkippedShade": this.showSkippedShade,
+        "predictionMaxMs": this.predictionMaxMs,
+        "decodingTimeoutMs": this.decodingTimeoutMs
       };
     }
   }
@@ -2390,12 +3387,92 @@ export namespace Barkoder {
     }
   }
 
+  // Datamatrix settings with the decoding levels. Can be set where a BarcodeConfigWithDpmMode was (DekoderConfig.datamatrix)
+  export class DatamatrixBarcodeConfig {
+    enabled?: boolean;
+    dpmMode?: number;
+    minLength?: number;
+    maxLength?: number;
+    effort?: number;
+    smartGrid?: number;
+    deblur?: number;
+
+    constructor(config: Partial<DatamatrixBarcodeConfig>) {
+      Object.assign(this, config);
+    }
+
+    toMap() {
+      let map: { [key: string]: any } = {
+        "enabled": this.enabled,
+        "dpmMode": this.dpmMode,
+        "minimumLength": this.minLength,
+        "maximumLength": this.maxLength,
+        "effort": this.effort,
+        "smartGrid": this.smartGrid,
+        "deblur": this.deblur,
+      }
+
+      return map;
+    }
+
+    setLengthRange(minLength: number, maxLength: number) {
+      this.minLength = minLength;
+      this.maxLength = maxLength;
+    }
+  }
+
+  // PDF417 settings with the decoding levels. Can be set where a BarcodeConfig was (DekoderConfig.pdf417)
+  export class PDF417BarcodeConfig {
+    enabled?: boolean;
+    effort?: number;
+    deblur?: number;
+
+    constructor(config: Partial<PDF417BarcodeConfig>) {
+      Object.assign(this, config);
+    }
+
+    toMap() {
+      let map: { [key: string]: any } = {
+        "enabled": this.enabled,
+        "effort": this.effort,
+        "deblur": this.deblur,
+      }
+
+      return map;
+    }
+  }
+
+  // Aztec settings with the decoding levels (they apply to Aztec Compact too). Can be set where a BarcodeConfig was
+  // (DekoderConfig.aztec)
+  export class AztecBarcodeConfig {
+    enabled?: boolean;
+    smartGrid?: number;
+    deblur?: number;
+
+    constructor(config: Partial<AztecBarcodeConfig>) {
+      Object.assign(this, config);
+    }
+
+    toMap() {
+      let map: { [key: string]: any } = {
+        "enabled": this.enabled,
+        "smartGrid": this.smartGrid,
+        "deblur": this.deblur,
+      }
+
+      return map;
+    }
+  }
+
     export class QRBarcodeConfig {
     enabled?: boolean;
     dpmMode?: number;
     multiPartMerge?: boolean;
     minLength?: number;
     maxLength?: number;
+    effort?: number;
+    smartGrid?: number;
+    deblur?: number;
 
     constructor(config: Partial<QRBarcodeConfig>) {
       Object.assign(this, config);
@@ -2408,6 +3485,9 @@ export namespace Barkoder {
         "multiPartMerge": this.multiPartMerge,
         "minimumLength": this.minLength,
         "maximumLength": this.maxLength,
+        "effort": this.effort,
+        "smartGrid": this.smartGrid,
+        "deblur": this.deblur,
       }
 
       return map;
@@ -2458,6 +3538,9 @@ export namespace Barkoder {
     multicodeCachingEnabled?: boolean;
     matchFilter?: string;
     returnOnlyMatchedResults?: boolean;
+    code128Deblur?: number;
+    decodingTimeoutMs?: number;
+    scanLayout?: string;
 
     constructor(config: Partial<GeneralSettings>) {
       Object.assign(this, config);
@@ -2479,7 +3562,10 @@ export namespace Barkoder {
         "multicodeCachingDuration": this.multicodeCachingDuration,
         "multicodeCachingEnabled": this.multicodeCachingEnabled,
         "matchFilter": this.matchFilter,
-        "returnOnlyMatchedResults": this.returnOnlyMatchedResults
+        "returnOnlyMatchedResults": this.returnOnlyMatchedResults,
+        "code128Deblur": this.code128Deblur,
+        "decodingTimeoutMs": this.decodingTimeoutMs,
+        "scanLayout": this.scanLayout
       }
 
       return map;
@@ -2557,6 +3643,44 @@ export namespace Barkoder {
       private convertToBase64(data: string | null | undefined): string | null {
         return data ? `data:image/jpeg;base64,${data}` : null;
       }
+  }
+
+  // The state of the scan layout Reset / Accept buttons, from Barkoder.onScanLayoutStateChanged
+  export class BarkoderScanLayoutState {
+    // What Accept can do now
+    acceptState: BarkoderScanLayoutAcceptState;
+    // Whether something of a label is read, so Reset has something to drop
+    canReset: boolean;
+    // The fields confirmed so far
+    fieldsRead: number;
+    // All the layout's fields
+    fieldCount: number;
+    // The ids of the required fields not read yet
+    missing: string[];
+    // The label collected so far (a layout result), or null
+    label: DecoderResult | null;
+
+    constructor(stateMap: Record<string, any>) {
+      this.acceptState = stateMap['acceptState'];
+      this.canReset = stateMap['canReset'];
+      this.fieldsRead = stateMap['fieldsRead'];
+      this.fieldCount = stateMap['fieldCount'];
+      this.missing = Array.isArray(stateMap['missing']) ? stateMap['missing'] : [];
+      this.label = stateMap['label'] ? new DecoderResult(stateMap['label']) : null;
+    }
+  }
+
+  // The result of an ML model call: the SDK's number and its error text
+  export class BarkoderMLModelResult {
+    // The SDK's number: an index, a count, 0 for success, or a negative value when the call was refused
+    result: number;
+    // Why the call was refused; empty when it wasn't
+    error: string;
+
+    constructor(resultMap: Record<string, any>) {
+      this.result = resultMap['result'];
+      this.error = resultMap['error'] ?? '';
+    }
   }
 
   // What Barkoder promises reject with: an Error that also has the error code. code and message stay plain

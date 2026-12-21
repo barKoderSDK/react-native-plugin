@@ -253,12 +253,7 @@ RCT_EXTERN_METHOD(getResultConfirmationTimeoutMs:(nonnull NSNumber *)node
                   reject:(RCTPromiseRejectBlock)rejecter)
 RCT_EXTERN_METHOD(setResultConfirmationMinDurationMs:(nonnull NSNumber *)node
                   resultConfirmationMinDurationMs:(nonnull NSNumber)arg)
-RCT_EXTERN_METHOD(setResultConfirmationResetOnNewBarcodeMs:(nonnull NSNumber *)node
-                  resetMs:(nonnull NSNumber)arg)
 RCT_EXTERN_METHOD(getResultConfirmationMinDurationMs:(nonnull NSNumber *)node
-                  resolve:(RCTPromiseResolveBlock)resolver
-                  reject:(RCTPromiseRejectBlock)rejecter)
-RCT_EXTERN_METHOD(getResultConfirmationResetOnNewBarcodeMs:(nonnull NSNumber *)node
                   resolve:(RCTPromiseResolveBlock)resolver
                   reject:(RCTPromiseRejectBlock)rejecter)
 RCT_EXTERN_METHOD(getMulticodeCachingEnabled:(nonnull NSNumber *)node
@@ -524,5 +519,284 @@ RCT_EXTERN_METHOD(getDeviceId:(nonnull NSNumber *)node
                   reject:(RCTPromiseRejectBlock)rejecter)
 RCT_EXTERN_METHOD(showLogMessages:(nonnull NSNumber *)node
                   show:(nonnull BOOL)show)
+RCT_EXTERN_METHOD(setLocationCornerRadius:(nonnull NSNumber *)node
+                  cornerRadius:(nonnull NSNumber)arg)
+RCT_EXTERN_METHOD(getLocationCornerRadius:(nonnull NSNumber *)node
+                  resolve:(RCTPromiseResolveBlock)resolver
+                  reject:(RCTPromiseRejectBlock)rejecter)
+RCT_EXTERN_METHOD(setShowFrameCandidates:(nonnull NSNumber *)node
+                  showFrameCandidates:(nonnull BOOL)arg)
+RCT_EXTERN_METHOD(getShowFrameCandidates:(nonnull NSNumber *)node
+                  resolve:(RCTPromiseResolveBlock)resolver
+                  reject:(RCTPromiseRejectBlock)rejecter)
+RCT_EXTERN_METHOD(setAutoBoostEnabled:(nonnull NSNumber *)node
+                  autoBoostEnabled:(nonnull BOOL)arg)
+RCT_EXTERN_METHOD(isAutoBoostEnabled:(nonnull NSNumber *)node
+                  resolve:(RCTPromiseResolveBlock)resolver
+                  reject:(RCTPromiseRejectBlock)rejecter)
+RCT_EXTERN_METHOD(setResultConfirmationResetOnNewBarcodeMs:(nonnull NSNumber *)node
+                  resetMs:(nonnull NSNumber)arg)
+RCT_EXTERN_METHOD(getResultConfirmationResetOnNewBarcodeMs:(nonnull NSNumber *)node
+                  resolve:(RCTPromiseResolveBlock)resolver
+                  reject:(RCTPromiseRejectBlock)rejecter)
+RCT_EXTERN_METHOD(setScanLayout:(nonnull NSNumber *)node
+                  scanLayout:(nonnull NSString)arg)
+RCT_EXTERN_METHOD(getScanLayout:(nonnull NSNumber *)node
+                  resolve:(RCTPromiseResolveBlock)resolver
+                  reject:(RCTPromiseRejectBlock)rejecter)
+RCT_EXTERN_METHOD(setARUseGyroscope:(nonnull NSNumber *)node
+                  useGyroscope:(nonnull BOOL)arg)
+RCT_EXTERN_METHOD(getARUseGyroscope:(nonnull NSNumber *)node
+                  resolve:(RCTPromiseResolveBlock)resolver
+                  reject:(RCTPromiseRejectBlock)rejecter)
+RCT_EXTERN_METHOD(setARHideOutsideScanArea:(nonnull NSNumber *)node
+                  hideOutsideScanArea:(nonnull BOOL)arg)
+RCT_EXTERN_METHOD(getARHideOutsideScanArea:(nonnull NSNumber *)node
+                  resolve:(RCTPromiseResolveBlock)resolver
+                  reject:(RCTPromiseRejectBlock)rejecter)
+RCT_EXTERN_METHOD(setARCornerRadius:(nonnull NSNumber *)node
+                  cornerRadius:(nonnull NSNumber)arg)
+RCT_EXTERN_METHOD(getARCornerRadius:(nonnull NSNumber *)node
+                  resolve:(RCTPromiseResolveBlock)resolver
+                  reject:(RCTPromiseRejectBlock)rejecter)
+RCT_EXTERN_METHOD(setARScanLayoutAutoAccept:(nonnull NSNumber *)node
+                  autoAccept:(nonnull BOOL)arg)
+RCT_EXTERN_METHOD(getARScanLayoutAutoAccept:(nonnull NSNumber *)node
+                  resolve:(RCTPromiseResolveBlock)resolver
+                  reject:(RCTPromiseRejectBlock)rejecter)
+RCT_EXTERN_METHOD(setARScanLayoutTextInside:(nonnull NSNumber *)node
+                  textInside:(nonnull BOOL)arg)
+RCT_EXTERN_METHOD(getARScanLayoutTextInside:(nonnull NSNumber *)node
+                  resolve:(RCTPromiseResolveBlock)resolver
+                  reject:(RCTPromiseRejectBlock)rejecter)
+RCT_EXTERN_METHOD(setARLocationTransitionAcceleration:(nonnull NSNumber *)node
+                  acceleration:(nonnull NSNumber)arg)
+RCT_EXTERN_METHOD(getARLocationTransitionAcceleration:(nonnull NSNumber *)node
+                  resolve:(RCTPromiseResolveBlock)resolver
+                  reject:(RCTPromiseRejectBlock)rejecter)
+RCT_EXTERN_METHOD(setARLocationTransitionDeceleration:(nonnull NSNumber *)node
+                  deceleration:(nonnull NSNumber)arg)
+RCT_EXTERN_METHOD(getARLocationTransitionDeceleration:(nonnull NSNumber *)node
+                  resolve:(RCTPromiseResolveBlock)resolver
+                  reject:(RCTPromiseRejectBlock)rejecter)
+RCT_EXTERN_METHOD(setARAppearDurationMs:(nonnull NSNumber *)node
+                  appearDurationMs:(nonnull NSNumber)arg)
+RCT_EXTERN_METHOD(getARAppearDurationMs:(nonnull NSNumber *)node
+                  resolve:(RCTPromiseResolveBlock)resolver
+                  reject:(RCTPromiseRejectBlock)rejecter)
+RCT_EXTERN_METHOD(setARAppearStartPercent:(nonnull NSNumber *)node
+                  appearStartPercent:(nonnull NSNumber)arg)
+RCT_EXTERN_METHOD(getARAppearStartPercent:(nonnull NSNumber *)node
+                  resolve:(RCTPromiseResolveBlock)resolver
+                  reject:(RCTPromiseRejectBlock)rejecter)
+RCT_EXTERN_METHOD(setARAppearCurve:(nonnull NSNumber *)node
+                  appearCurve:(nonnull NSNumber)arg)
+RCT_EXTERN_METHOD(getARAppearCurve:(nonnull NSNumber *)node
+                  resolve:(RCTPromiseResolveBlock)resolver
+                  reject:(RCTPromiseRejectBlock)rejecter)
+RCT_EXTERN_METHOD(setARRevealMaxSpeedPercent:(nonnull NSNumber *)node
+                  revealMaxSpeed:(nonnull NSNumber)arg)
+RCT_EXTERN_METHOD(getARRevealMaxSpeedPercent:(nonnull NSNumber *)node
+                  resolve:(RCTPromiseResolveBlock)resolver
+                  reject:(RCTPromiseRejectBlock)rejecter)
+RCT_EXTERN_METHOD(setARGlideMaxJump:(nonnull NSNumber *)node
+                  glideMaxJump:(nonnull NSNumber)arg)
+RCT_EXTERN_METHOD(getARGlideMaxJump:(nonnull NSNumber *)node
+                  resolve:(RCTPromiseResolveBlock)resolver
+                  reject:(RCTPromiseRejectBlock)rejecter)
+RCT_EXTERN_METHOD(setARSkipTrackedRegions:(nonnull NSNumber *)node
+                  skipTrackedRegions:(nonnull BOOL)arg)
+RCT_EXTERN_METHOD(getARSkipTrackedRegions:(nonnull NSNumber *)node
+                  resolve:(RCTPromiseResolveBlock)resolver
+                  reject:(RCTPromiseRejectBlock)rejecter)
+RCT_EXTERN_METHOD(setARSkipRefreshMs:(nonnull NSNumber *)node
+                  skipRefreshMs:(nonnull NSNumber)arg)
+RCT_EXTERN_METHOD(getARSkipRefreshMs:(nonnull NSNumber *)node
+                  resolve:(RCTPromiseResolveBlock)resolver
+                  reject:(RCTPromiseRejectBlock)rejecter)
+RCT_EXTERN_METHOD(setARSkipMaxResults:(nonnull NSNumber *)node
+                  skipMaxResults:(nonnull NSNumber)arg)
+RCT_EXTERN_METHOD(getARSkipMaxResults:(nonnull NSNumber *)node
+                  resolve:(RCTPromiseResolveBlock)resolver
+                  reject:(RCTPromiseRejectBlock)rejecter)
+RCT_EXTERN_METHOD(setARSkipMaxSpeedPercent:(nonnull NSNumber *)node
+                  skipMaxSpeed:(nonnull NSNumber)arg)
+RCT_EXTERN_METHOD(getARSkipMaxSpeedPercent:(nonnull NSNumber *)node
+                  resolve:(RCTPromiseResolveBlock)resolver
+                  reject:(RCTPromiseRejectBlock)rejecter)
+RCT_EXTERN_METHOD(setARSkipLookWhileMoving:(nonnull NSNumber *)node
+                  lookWhileMoving:(nonnull BOOL)arg)
+RCT_EXTERN_METHOD(getARSkipLookWhileMoving:(nonnull NSNumber *)node
+                  resolve:(RCTPromiseResolveBlock)resolver
+                  reject:(RCTPromiseRejectBlock)rejecter)
+RCT_EXTERN_METHOD(setARShowSkippedShade:(nonnull NSNumber *)node
+                  showSkippedShade:(nonnull BOOL)arg)
+RCT_EXTERN_METHOD(getARShowSkippedShade:(nonnull NSNumber *)node
+                  resolve:(RCTPromiseResolveBlock)resolver
+                  reject:(RCTPromiseRejectBlock)rejecter)
+RCT_EXTERN_METHOD(setARPredictionMaxMs:(nonnull NSNumber *)node
+                  predictionMaxMs:(nonnull NSNumber)arg)
+RCT_EXTERN_METHOD(getARPredictionMaxMs:(nonnull NSNumber *)node
+                  resolve:(RCTPromiseResolveBlock)resolver
+                  reject:(RCTPromiseRejectBlock)rejecter)
+RCT_EXTERN_METHOD(setARDecodingTimeoutMs:(nonnull NSNumber *)node
+                  decodingTimeoutMs:(nonnull NSNumber)arg)
+RCT_EXTERN_METHOD(getARDecodingTimeoutMs:(nonnull NSNumber *)node
+                  resolve:(RCTPromiseResolveBlock)resolver
+                  reject:(RCTPromiseRejectBlock)rejecter)
+RCT_EXTERN_METHOD(setQrEffort:(nonnull NSNumber *)node
+                  qrEffort:(nonnull NSNumber)arg)
+RCT_EXTERN_METHOD(getQrEffort:(nonnull NSNumber *)node
+                  resolve:(RCTPromiseResolveBlock)resolver
+                  reject:(RCTPromiseRejectBlock)rejecter)
+RCT_EXTERN_METHOD(setQrSmartGrid:(nonnull NSNumber *)node
+                  qrSmartGrid:(nonnull NSNumber)arg)
+RCT_EXTERN_METHOD(getQrSmartGrid:(nonnull NSNumber *)node
+                  resolve:(RCTPromiseResolveBlock)resolver
+                  reject:(RCTPromiseRejectBlock)rejecter)
+RCT_EXTERN_METHOD(setQrDeblur:(nonnull NSNumber *)node
+                  qrDeblur:(nonnull NSNumber)arg)
+RCT_EXTERN_METHOD(getQrDeblur:(nonnull NSNumber *)node
+                  resolve:(RCTPromiseResolveBlock)resolver
+                  reject:(RCTPromiseRejectBlock)rejecter)
+RCT_EXTERN_METHOD(setDatamatrixEffort:(nonnull NSNumber *)node
+                  datamatrixEffort:(nonnull NSNumber)arg)
+RCT_EXTERN_METHOD(getDatamatrixEffort:(nonnull NSNumber *)node
+                  resolve:(RCTPromiseResolveBlock)resolver
+                  reject:(RCTPromiseRejectBlock)rejecter)
+RCT_EXTERN_METHOD(setDatamatrixSmartGrid:(nonnull NSNumber *)node
+                  datamatrixSmartGrid:(nonnull NSNumber)arg)
+RCT_EXTERN_METHOD(getDatamatrixSmartGrid:(nonnull NSNumber *)node
+                  resolve:(RCTPromiseResolveBlock)resolver
+                  reject:(RCTPromiseRejectBlock)rejecter)
+RCT_EXTERN_METHOD(setDatamatrixDeblur:(nonnull NSNumber *)node
+                  datamatrixDeblur:(nonnull NSNumber)arg)
+RCT_EXTERN_METHOD(getDatamatrixDeblur:(nonnull NSNumber *)node
+                  resolve:(RCTPromiseResolveBlock)resolver
+                  reject:(RCTPromiseRejectBlock)rejecter)
+RCT_EXTERN_METHOD(setPdf417Effort:(nonnull NSNumber *)node
+                  pdf417Effort:(nonnull NSNumber)arg)
+RCT_EXTERN_METHOD(getPdf417Effort:(nonnull NSNumber *)node
+                  resolve:(RCTPromiseResolveBlock)resolver
+                  reject:(RCTPromiseRejectBlock)rejecter)
+RCT_EXTERN_METHOD(setPdf417Deblur:(nonnull NSNumber *)node
+                  pdf417Deblur:(nonnull NSNumber)arg)
+RCT_EXTERN_METHOD(getPdf417Deblur:(nonnull NSNumber *)node
+                  resolve:(RCTPromiseResolveBlock)resolver
+                  reject:(RCTPromiseRejectBlock)rejecter)
+RCT_EXTERN_METHOD(setAztecSmartGrid:(nonnull NSNumber *)node
+                  aztecSmartGrid:(nonnull NSNumber)arg)
+RCT_EXTERN_METHOD(getAztecSmartGrid:(nonnull NSNumber *)node
+                  resolve:(RCTPromiseResolveBlock)resolver
+                  reject:(RCTPromiseRejectBlock)rejecter)
+RCT_EXTERN_METHOD(setAztecDeblur:(nonnull NSNumber *)node
+                  aztecDeblur:(nonnull NSNumber)arg)
+RCT_EXTERN_METHOD(getAztecDeblur:(nonnull NSNumber *)node
+                  resolve:(RCTPromiseResolveBlock)resolver
+                  reject:(RCTPromiseRejectBlock)rejecter)
+RCT_EXTERN_METHOD(setCode128Deblur:(nonnull NSNumber *)node
+                  code128Deblur:(nonnull NSNumber)arg)
+RCT_EXTERN_METHOD(getCode128Deblur:(nonnull NSNumber *)node
+                  resolve:(RCTPromiseResolveBlock)resolver
+                  reject:(RCTPromiseRejectBlock)rejecter)
+RCT_EXTERN_METHOD(setDecodingTimeoutMs:(nonnull NSNumber *)node
+                  decodingTimeoutMs:(nonnull NSNumber)arg)
+RCT_EXTERN_METHOD(getDecodingTimeoutMs:(nonnull NSNumber *)node
+                  resolve:(RCTPromiseResolveBlock)resolver
+                  reject:(RCTPromiseRejectBlock)rejecter)
+RCT_EXTERN_METHOD(checkScanLayout:(nonnull NSNumber *)node
+                  layout:(nonnull NSString)arg
+                  resolve:(RCTPromiseResolveBlock)resolver
+                  reject:(RCTPromiseRejectBlock)rejecter)
+RCT_EXTERN_METHOD(resetScanLayout:(nonnull NSNumber *)node)
+RCT_EXTERN_METHOD(acceptScanLayout:(nonnull NSNumber *)node)
+RCT_EXTERN_METHOD(configureScanLayoutButtons:(nonnull NSNumber *)node
+                  optionsJson:(nonnull NSString)arg)
+RCT_EXTERN_METHOD(setRoiExposureMetering:(nonnull NSNumber *)node
+                  sizePercent:(nonnull NSNumber)arg)
+RCT_EXTERN_METHOD(setOcrTextLanguages:(nonnull NSNumber *)node
+                  languages:(nonnull NSArray *)arg)
+RCT_EXTERN_METHOD(getOcrTextLanguages:(nonnull NSNumber *)node
+                  resolve:(RCTPromiseResolveBlock)resolver
+                  reject:(RCTPromiseRejectBlock)rejecter)
+RCT_EXTERN_METHOD(getAvailableTextLanguages:(nonnull NSNumber *)node
+                  resolve:(RCTPromiseResolveBlock)resolver
+                  reject:(RCTPromiseRejectBlock)rejecter)
+RCT_EXTERN_METHOD(addMLModelFile:(nonnull NSNumber *)node
+                  type:(nonnull NSNumber *)type
+                  path:(nonnull NSString *)path
+                  name:(NSString *)name
+                  resolve:(RCTPromiseResolveBlock)resolver
+                  reject:(RCTPromiseRejectBlock)rejecter)
+RCT_EXTERN_METHOD(addMLModelData:(nonnull NSNumber *)node
+                  type:(nonnull NSNumber *)type
+                  base64:(nonnull NSString *)base64
+                  name:(NSString *)name
+                  resolve:(RCTPromiseResolveBlock)resolver
+                  reject:(RCTPromiseRejectBlock)rejecter)
+RCT_EXTERN_METHOD(addMLModelFolder:(nonnull NSNumber *)node
+                  type:(nonnull NSNumber *)type
+                  path:(nonnull NSString *)path
+                  resolve:(RCTPromiseResolveBlock)resolver
+                  reject:(RCTPromiseRejectBlock)rejecter)
+RCT_EXTERN_METHOD(setMLModel:(nonnull NSNumber *)node
+                  type:(nonnull NSNumber *)type
+                  index:(nonnull NSNumber *)index
+                  resolve:(RCTPromiseResolveBlock)resolver
+                  reject:(RCTPromiseRejectBlock)rejecter)
+RCT_EXTERN_METHOD(setMLModelByName:(nonnull NSNumber *)node
+                  type:(nonnull NSNumber *)type
+                  name:(nonnull NSString *)name
+                  resolve:(RCTPromiseResolveBlock)resolver
+                  reject:(RCTPromiseRejectBlock)rejecter)
+RCT_EXTERN_METHOD(getMLModelCount:(nonnull NSNumber *)node
+                  type:(nonnull NSNumber *)type
+                  resolve:(RCTPromiseResolveBlock)resolver
+                  reject:(RCTPromiseRejectBlock)rejecter)
+RCT_EXTERN_METHOD(getMLModelInfo:(nonnull NSNumber *)node
+                  type:(nonnull NSNumber *)type
+                  index:(nonnull NSNumber *)index
+                  resolve:(RCTPromiseResolveBlock)resolver
+                  reject:(RCTPromiseRejectBlock)rejecter)
+RCT_EXTERN_METHOD(getMLModel:(nonnull NSNumber *)node
+                  type:(nonnull NSNumber *)type
+                  resolve:(RCTPromiseResolveBlock)resolver
+                  reject:(RCTPromiseRejectBlock)rejecter)
+RCT_EXTERN_METHOD(setBarcodeTypeDecodingMethod:(nonnull NSNumber *)node
+                  barcodeType:(nonnull NSNumber *)barcodeType
+                  method:(nonnull NSNumber *)method)
+RCT_EXTERN_METHOD(getBarcodeTypeDecodingMethod:(nonnull NSNumber *)node
+                  barcodeType:(nonnull NSNumber *)barcodeType
+                  resolve:(RCTPromiseResolveBlock)resolver
+                  reject:(RCTPromiseRejectBlock)rejecter)
+RCT_EXTERN_METHOD(setCustomOptionString:(nonnull NSNumber *)node
+                  option:(nonnull NSString *)option
+                  value:(nonnull NSString *)value
+                  resolve:(RCTPromiseResolveBlock)resolver
+                  reject:(RCTPromiseRejectBlock)rejecter)
+RCT_EXTERN_METHOD(getCustomOptionString:(nonnull NSNumber *)node
+                  option:(nonnull NSString *)option
+                  resolve:(RCTPromiseResolveBlock)resolver
+                  reject:(RCTPromiseRejectBlock)rejecter)
+RCT_EXTERN_METHOD(setGlobalOption:(nonnull NSNumber *)node
+                  option:(nonnull NSNumber *)option
+                  value:(nonnull NSNumber *)value
+                  resolve:(RCTPromiseResolveBlock)resolver
+                  reject:(RCTPromiseRejectBlock)rejecter)
+RCT_EXTERN_METHOD(getGlobalOption:(nonnull NSNumber *)node
+                  option:(nonnull NSNumber *)option
+                  resolve:(RCTPromiseResolveBlock)resolver
+                  reject:(RCTPromiseRejectBlock)rejecter)
+RCT_EXTERN_METHOD(addMLModelAsset:(nonnull NSNumber *)node
+                  type:(nonnull NSNumber *)type
+                  path:(nonnull NSString *)path
+                  name:(NSString *)name
+                  resolve:(RCTPromiseResolveBlock)resolver
+                  reject:(RCTPromiseRejectBlock)rejecter)
+RCT_EXTERN_METHOD(addMLModelAssets:(nonnull NSNumber *)node
+                  type:(nonnull NSNumber *)type
+                  path:(nonnull NSString *)path
+                  resolve:(RCTPromiseResolveBlock)resolver
+                  reject:(RCTPromiseRejectBlock)rejecter)
 
 @end

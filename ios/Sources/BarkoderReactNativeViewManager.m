@@ -14,5 +14,6 @@ RCT_CUSTOM_VIEW_PROPERTY(hasLicenseKey, BOOL, UIView)
 RCT_EXPORT_VIEW_PROPERTY(onBarkoderConfigCreated, RCTDirectEventBlock)
 RCT_EXPORT_VIEW_PROPERTY(onBarkoderResult, RCTDirectEventBlock)
 RCT_EXPORT_VIEW_PROPERTY(onCloseButtonTapped, RCTDirectEventBlock)
+RCT_EXPORT_VIEW_PROPERTY(onScanLayoutStateChanged, RCTDirectEventBlock)
 
 @end

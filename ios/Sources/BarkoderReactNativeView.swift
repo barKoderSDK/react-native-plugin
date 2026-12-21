@@ -13,6 +13,7 @@ class BarkoderReactNativeView: UIView {
     @objc var onBarkoderConfigCreated: RCTDirectEventBlock?
     @objc var onBarkoderResult: RCTDirectEventBlock?
     @objc var onCloseButtonTapped: RCTDirectEventBlock?
+    @objc var onScanLayoutStateChanged: RCTDirectEventBlock?
 
     @objc var licenseKey: String = "" {
         didSet {
@@ -48,11 +49,20 @@ class BarkoderReactNativeView: UIView {
         send(onCloseButtonTapped, [:])
     }
 
+    func sendScanLayoutStateChanged(_ data: String?) {
+        guard let data = data else {
+            return
+        }
+
+        send(onScanLayoutStateChanged, ["data": data])
+    }
+
     // This view is dropped by a recycled Fabric component view (RN 0.70-0.73): no more events, camera stopped
     @objc func tearDown() {
         onBarkoderConfigCreated = nil
         onBarkoderResult = nil
         onCloseButtonTapped = nil
+        onScanLayoutStateChanged = nil
         barkoderView.stopScanning()
     }
 

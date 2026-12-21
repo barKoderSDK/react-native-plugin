@@ -75,6 +75,7 @@ public class BarkoderReactNativeViewManager extends SimpleViewManager<BarkoderRe
     eventTypes.put(BarkoderViewEvent.CONFIG_CREATED, registrationName("onBarkoderConfigCreated"));
     eventTypes.put(BarkoderViewEvent.RESULT, registrationName("onBarkoderResult"));
     eventTypes.put(BarkoderViewEvent.CLOSE_BUTTON_TAPPED, registrationName("onCloseButtonTapped"));
+    eventTypes.put(BarkoderViewEvent.SCAN_LAYOUT_STATE_CHANGED, registrationName("onScanLayoutStateChanged"));
 
     return eventTypes;
   }

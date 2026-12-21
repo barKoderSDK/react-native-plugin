@@ -2,6 +2,9 @@ package com.barkoderreactnative;
 
 import android.graphics.Bitmap;
 import android.graphics.BitmapFactory;
+import android.graphics.RectF;
+import android.graphics.drawable.BitmapDrawable;
+import android.graphics.drawable.Drawable;
 import android.util.Base64;
 import android.util.Log;
 import android.view.View;
@@ -21,6 +24,7 @@ import com.facebook.react.bridge.Promise;
 import com.facebook.react.bridge.ReactApplicationContext;
 import com.facebook.react.bridge.ReactMethod;
 import com.facebook.react.bridge.ReadableArray;
+import com.facebook.react.bridge.ReadableMap;
 import com.facebook.react.bridge.UIManager;
 import com.facebook.react.bridge.UiThreadUtil;
 import com.facebook.react.bridge.WritableArray;
@@ -28,6 +32,7 @@ import com.facebook.react.bridge.WritableMap;
 import com.facebook.react.module.annotations.ReactModule;
 import com.facebook.react.uimanager.UIManagerHelper;
 
+import org.json.JSONException;
 import org.json.JSONObject;
 
 /**
@@ -766,23 +771,9 @@ public class BarkoderReactNativeModule extends NativeBarkoderReactNativeModuleSp
   }
 
   @ReactMethod
-  public void setResultConfirmationResetOnNewBarcodeMs(double viewTag, double resetMs) {
-    withView(viewTag, null, root -> {
-      setResultConfirmationResetOnNewBarcodeMs(root, (int) resetMs);
-    });
-  }
-
-  @ReactMethod
   public void getResultConfirmationMinDurationMs(double viewTag, Promise promise) {
     withView(viewTag, promise, root -> {
       getResultConfirmationMinDurationMs(root, promise);
-    });
-  }
-
-  @ReactMethod
-  public void getResultConfirmationResetOnNewBarcodeMs(double viewTag, Promise promise) {
-    withView(viewTag, promise, root -> {
-      getResultConfirmationResetOnNewBarcodeMs(root, promise);
     });
   }
 
@@ -1415,6 +1406,692 @@ public class BarkoderReactNativeModule extends NativeBarkoderReactNativeModuleSp
     showLogMessages(show);
   }
 
+  @ReactMethod
+  public void setLocationCornerRadius(double viewTag, double cornerRadius) {
+    withView(viewTag, null, root -> {
+      setLocationCornerRadius(root, cornerRadius);
+    });
+  }
+
+  @ReactMethod
+  public void getLocationCornerRadius(double viewTag, Promise promise) {
+    withView(viewTag, promise, root -> {
+      getLocationCornerRadius(root, promise);
+    });
+  }
+
+  @ReactMethod
+  public void setShowFrameCandidates(double viewTag, boolean showFrameCandidates) {
+    withView(viewTag, null, root -> {
+      setShowFrameCandidates(root, showFrameCandidates);
+    });
+  }
+
+  @ReactMethod
+  public void getShowFrameCandidates(double viewTag, Promise promise) {
+    withView(viewTag, promise, root -> {
+      getShowFrameCandidates(root, promise);
+    });
+  }
+
+  @ReactMethod
+  public void setAutoBoostEnabled(double viewTag, boolean autoBoostEnabled) {
+    withView(viewTag, null, root -> {
+      setAutoBoostEnabled(root, autoBoostEnabled);
+    });
+  }
+
+  @ReactMethod
+  public void isAutoBoostEnabled(double viewTag, Promise promise) {
+    withView(viewTag, promise, root -> {
+      isAutoBoostEnabled(root, promise);
+    });
+  }
+
+  @ReactMethod
+  public void setResultConfirmationResetOnNewBarcodeMs(double viewTag, double resetMs) {
+    withView(viewTag, null, root -> {
+      setResultConfirmationResetOnNewBarcodeMs(root, (int) resetMs);
+    });
+  }
+
+  @ReactMethod
+  public void getResultConfirmationResetOnNewBarcodeMs(double viewTag, Promise promise) {
+    withView(viewTag, promise, root -> {
+      getResultConfirmationResetOnNewBarcodeMs(root, promise);
+    });
+  }
+
+  @ReactMethod
+  public void setScanLayout(double viewTag, String scanLayout) {
+    withView(viewTag, null, root -> {
+      setScanLayout(root, scanLayout);
+    });
+  }
+
+  @ReactMethod
+  public void getScanLayout(double viewTag, Promise promise) {
+    withView(viewTag, promise, root -> {
+      getScanLayout(root, promise);
+    });
+  }
+
+  @ReactMethod
+  public void setARUseGyroscope(double viewTag, boolean useGyroscope) {
+    withView(viewTag, null, root -> {
+      setARUseGyroscope(root, useGyroscope);
+    });
+  }
+
+  @ReactMethod
+  public void getARUseGyroscope(double viewTag, Promise promise) {
+    withView(viewTag, promise, root -> {
+      getARUseGyroscope(root, promise);
+    });
+  }
+
+  @ReactMethod
+  public void setARHideOutsideScanArea(double viewTag, boolean hideOutsideScanArea) {
+    withView(viewTag, null, root -> {
+      setARHideOutsideScanArea(root, hideOutsideScanArea);
+    });
+  }
+
+  @ReactMethod
+  public void getARHideOutsideScanArea(double viewTag, Promise promise) {
+    withView(viewTag, promise, root -> {
+      getARHideOutsideScanArea(root, promise);
+    });
+  }
+
+  @ReactMethod
+  public void setARCornerRadius(double viewTag, double cornerRadius) {
+    withView(viewTag, null, root -> {
+      setARCornerRadius(root, cornerRadius);
+    });
+  }
+
+  @ReactMethod
+  public void getARCornerRadius(double viewTag, Promise promise) {
+    withView(viewTag, promise, root -> {
+      getARCornerRadius(root, promise);
+    });
+  }
+
+  @ReactMethod
+  public void setARScanLayoutAutoAccept(double viewTag, boolean autoAccept) {
+    withView(viewTag, null, root -> {
+      setARScanLayoutAutoAccept(root, autoAccept);
+    });
+  }
+
+  @ReactMethod
+  public void getARScanLayoutAutoAccept(double viewTag, Promise promise) {
+    withView(viewTag, promise, root -> {
+      getARScanLayoutAutoAccept(root, promise);
+    });
+  }
+
+  @ReactMethod
+  public void setARScanLayoutTextInside(double viewTag, boolean textInside) {
+    withView(viewTag, null, root -> {
+      setARScanLayoutTextInside(root, textInside);
+    });
+  }
+
+  @ReactMethod
+  public void getARScanLayoutTextInside(double viewTag, Promise promise) {
+    withView(viewTag, promise, root -> {
+      getARScanLayoutTextInside(root, promise);
+    });
+  }
+
+  @ReactMethod
+  public void setARLocationTransitionAcceleration(double viewTag, double acceleration) {
+    withView(viewTag, null, root -> {
+      setARLocationTransitionAcceleration(root, acceleration);
+    });
+  }
+
+  @ReactMethod
+  public void getARLocationTransitionAcceleration(double viewTag, Promise promise) {
+    withView(viewTag, promise, root -> {
+      getARLocationTransitionAcceleration(root, promise);
+    });
+  }
+
+  @ReactMethod
+  public void setARLocationTransitionDeceleration(double viewTag, double deceleration) {
+    withView(viewTag, null, root -> {
+      setARLocationTransitionDeceleration(root, deceleration);
+    });
+  }
+
+  @ReactMethod
+  public void getARLocationTransitionDeceleration(double viewTag, Promise promise) {
+    withView(viewTag, promise, root -> {
+      getARLocationTransitionDeceleration(root, promise);
+    });
+  }
+
+  @ReactMethod
+  public void setARAppearDurationMs(double viewTag, double appearDurationMs) {
+    withView(viewTag, null, root -> {
+      setARAppearDurationMs(root, (int) appearDurationMs);
+    });
+  }
+
+  @ReactMethod
+  public void getARAppearDurationMs(double viewTag, Promise promise) {
+    withView(viewTag, promise, root -> {
+      getARAppearDurationMs(root, promise);
+    });
+  }
+
+  @ReactMethod
+  public void setARAppearStartPercent(double viewTag, double appearStartPercent) {
+    withView(viewTag, null, root -> {
+      setARAppearStartPercent(root, (int) appearStartPercent);
+    });
+  }
+
+  @ReactMethod
+  public void getARAppearStartPercent(double viewTag, Promise promise) {
+    withView(viewTag, promise, root -> {
+      getARAppearStartPercent(root, promise);
+    });
+  }
+
+  @ReactMethod
+  public void setARAppearCurve(double viewTag, double appearCurve) {
+    withView(viewTag, null, root -> {
+      setARAppearCurve(root, (int) appearCurve);
+    });
+  }
+
+  @ReactMethod
+  public void getARAppearCurve(double viewTag, Promise promise) {
+    withView(viewTag, promise, root -> {
+      getARAppearCurve(root, promise);
+    });
+  }
+
+  @ReactMethod
+  public void setARRevealMaxSpeedPercent(double viewTag, double revealMaxSpeed) {
+    withView(viewTag, null, root -> {
+      setARRevealMaxSpeedPercent(root, revealMaxSpeed);
+    });
+  }
+
+  @ReactMethod
+  public void getARRevealMaxSpeedPercent(double viewTag, Promise promise) {
+    withView(viewTag, promise, root -> {
+      getARRevealMaxSpeedPercent(root, promise);
+    });
+  }
+
+  @ReactMethod
+  public void setARGlideMaxJump(double viewTag, double glideMaxJump) {
+    withView(viewTag, null, root -> {
+      setARGlideMaxJump(root, glideMaxJump);
+    });
+  }
+
+  @ReactMethod
+  public void getARGlideMaxJump(double viewTag, Promise promise) {
+    withView(viewTag, promise, root -> {
+      getARGlideMaxJump(root, promise);
+    });
+  }
+
+  @ReactMethod
+  public void setARSkipTrackedRegions(double viewTag, boolean skipTrackedRegions) {
+    withView(viewTag, null, root -> {
+      setARSkipTrackedRegions(root, skipTrackedRegions);
+    });
+  }
+
+  @ReactMethod
+  public void getARSkipTrackedRegions(double viewTag, Promise promise) {
+    withView(viewTag, promise, root -> {
+      getARSkipTrackedRegions(root, promise);
+    });
+  }
+
+  @ReactMethod
+  public void setARSkipRefreshMs(double viewTag, double skipRefreshMs) {
+    withView(viewTag, null, root -> {
+      setARSkipRefreshMs(root, (int) skipRefreshMs);
+    });
+  }
+
+  @ReactMethod
+  public void getARSkipRefreshMs(double viewTag, Promise promise) {
+    withView(viewTag, promise, root -> {
+      getARSkipRefreshMs(root, promise);
+    });
+  }
+
+  @ReactMethod
+  public void setARSkipMaxResults(double viewTag, double skipMaxResults) {
+    withView(viewTag, null, root -> {
+      setARSkipMaxResults(root, (int) skipMaxResults);
+    });
+  }
+
+  @ReactMethod
+  public void getARSkipMaxResults(double viewTag, Promise promise) {
+    withView(viewTag, promise, root -> {
+      getARSkipMaxResults(root, promise);
+    });
+  }
+
+  @ReactMethod
+  public void setARSkipMaxSpeedPercent(double viewTag, double skipMaxSpeed) {
+    withView(viewTag, null, root -> {
+      setARSkipMaxSpeedPercent(root, skipMaxSpeed);
+    });
+  }
+
+  @ReactMethod
+  public void getARSkipMaxSpeedPercent(double viewTag, Promise promise) {
+    withView(viewTag, promise, root -> {
+      getARSkipMaxSpeedPercent(root, promise);
+    });
+  }
+
+  @ReactMethod
+  public void setARSkipLookWhileMoving(double viewTag, boolean lookWhileMoving) {
+    withView(viewTag, null, root -> {
+      setARSkipLookWhileMoving(root, lookWhileMoving);
+    });
+  }
+
+  @ReactMethod
+  public void getARSkipLookWhileMoving(double viewTag, Promise promise) {
+    withView(viewTag, promise, root -> {
+      getARSkipLookWhileMoving(root, promise);
+    });
+  }
+
+  @ReactMethod
+  public void setARShowSkippedShade(double viewTag, boolean showSkippedShade) {
+    withView(viewTag, null, root -> {
+      setARShowSkippedShade(root, showSkippedShade);
+    });
+  }
+
+  @ReactMethod
+  public void getARShowSkippedShade(double viewTag, Promise promise) {
+    withView(viewTag, promise, root -> {
+      getARShowSkippedShade(root, promise);
+    });
+  }
+
+  @ReactMethod
+  public void setARPredictionMaxMs(double viewTag, double predictionMaxMs) {
+    withView(viewTag, null, root -> {
+      setARPredictionMaxMs(root, (int) predictionMaxMs);
+    });
+  }
+
+  @ReactMethod
+  public void setARDecodingTimeoutMs(double viewTag, double decodingTimeoutMs) {
+    withView(viewTag, null, root -> {
+      setARDecodingTimeoutMs(root, (int) decodingTimeoutMs);
+    });
+  }
+
+  @ReactMethod
+  public void getARPredictionMaxMs(double viewTag, Promise promise) {
+    withView(viewTag, promise, root -> {
+      getARPredictionMaxMs(root, promise);
+    });
+  }
+
+  @ReactMethod
+  public void getARDecodingTimeoutMs(double viewTag, Promise promise) {
+    withView(viewTag, promise, root -> {
+      getARDecodingTimeoutMs(root, promise);
+    });
+  }
+
+  @ReactMethod
+  public void setQrEffort(double viewTag, double qrEffort) {
+    withView(viewTag, null, root -> {
+      setQrEffort(root, (int) qrEffort);
+    });
+  }
+
+  @ReactMethod
+  public void getQrEffort(double viewTag, Promise promise) {
+    withView(viewTag, promise, root -> {
+      getQrEffort(root, promise);
+    });
+  }
+
+  @ReactMethod
+  public void setQrSmartGrid(double viewTag, double qrSmartGrid) {
+    withView(viewTag, null, root -> {
+      setQrSmartGrid(root, (int) qrSmartGrid);
+    });
+  }
+
+  @ReactMethod
+  public void getQrSmartGrid(double viewTag, Promise promise) {
+    withView(viewTag, promise, root -> {
+      getQrSmartGrid(root, promise);
+    });
+  }
+
+  @ReactMethod
+  public void setQrDeblur(double viewTag, double qrDeblur) {
+    withView(viewTag, null, root -> {
+      setQrDeblur(root, (int) qrDeblur);
+    });
+  }
+
+  @ReactMethod
+  public void getQrDeblur(double viewTag, Promise promise) {
+    withView(viewTag, promise, root -> {
+      getQrDeblur(root, promise);
+    });
+  }
+
+  @ReactMethod
+  public void setDatamatrixEffort(double viewTag, double datamatrixEffort) {
+    withView(viewTag, null, root -> {
+      setDatamatrixEffort(root, (int) datamatrixEffort);
+    });
+  }
+
+  @ReactMethod
+  public void getDatamatrixEffort(double viewTag, Promise promise) {
+    withView(viewTag, promise, root -> {
+      getDatamatrixEffort(root, promise);
+    });
+  }
+
+  @ReactMethod
+  public void setDatamatrixSmartGrid(double viewTag, double datamatrixSmartGrid) {
+    withView(viewTag, null, root -> {
+      setDatamatrixSmartGrid(root, (int) datamatrixSmartGrid);
+    });
+  }
+
+  @ReactMethod
+  public void getDatamatrixSmartGrid(double viewTag, Promise promise) {
+    withView(viewTag, promise, root -> {
+      getDatamatrixSmartGrid(root, promise);
+    });
+  }
+
+  @ReactMethod
+  public void setDatamatrixDeblur(double viewTag, double datamatrixDeblur) {
+    withView(viewTag, null, root -> {
+      setDatamatrixDeblur(root, (int) datamatrixDeblur);
+    });
+  }
+
+  @ReactMethod
+  public void getDatamatrixDeblur(double viewTag, Promise promise) {
+    withView(viewTag, promise, root -> {
+      getDatamatrixDeblur(root, promise);
+    });
+  }
+
+  @ReactMethod
+  public void setPdf417Effort(double viewTag, double pdf417Effort) {
+    withView(viewTag, null, root -> {
+      setPdf417Effort(root, (int) pdf417Effort);
+    });
+  }
+
+  @ReactMethod
+  public void getPdf417Effort(double viewTag, Promise promise) {
+    withView(viewTag, promise, root -> {
+      getPdf417Effort(root, promise);
+    });
+  }
+
+  @ReactMethod
+  public void setPdf417Deblur(double viewTag, double pdf417Deblur) {
+    withView(viewTag, null, root -> {
+      setPdf417Deblur(root, (int) pdf417Deblur);
+    });
+  }
+
+  @ReactMethod
+  public void getPdf417Deblur(double viewTag, Promise promise) {
+    withView(viewTag, promise, root -> {
+      getPdf417Deblur(root, promise);
+    });
+  }
+
+  @ReactMethod
+  public void setAztecSmartGrid(double viewTag, double aztecSmartGrid) {
+    withView(viewTag, null, root -> {
+      setAztecSmartGrid(root, (int) aztecSmartGrid);
+    });
+  }
+
+  @ReactMethod
+  public void getAztecSmartGrid(double viewTag, Promise promise) {
+    withView(viewTag, promise, root -> {
+      getAztecSmartGrid(root, promise);
+    });
+  }
+
+  @ReactMethod
+  public void setAztecDeblur(double viewTag, double aztecDeblur) {
+    withView(viewTag, null, root -> {
+      setAztecDeblur(root, (int) aztecDeblur);
+    });
+  }
+
+  @ReactMethod
+  public void getAztecDeblur(double viewTag, Promise promise) {
+    withView(viewTag, promise, root -> {
+      getAztecDeblur(root, promise);
+    });
+  }
+
+  @ReactMethod
+  public void setCode128Deblur(double viewTag, double code128Deblur) {
+    withView(viewTag, null, root -> {
+      setCode128Deblur(root, (int) code128Deblur);
+    });
+  }
+
+  @ReactMethod
+  public void setDecodingTimeoutMs(double viewTag, double decodingTimeoutMs) {
+    withView(viewTag, null, root -> {
+      setDecodingTimeoutMs(root, (int) decodingTimeoutMs);
+    });
+  }
+
+  @ReactMethod
+  public void getCode128Deblur(double viewTag, Promise promise) {
+    withView(viewTag, promise, root -> {
+      getCode128Deblur(root, promise);
+    });
+  }
+
+  @ReactMethod
+  public void getDecodingTimeoutMs(double viewTag, Promise promise) {
+    withView(viewTag, promise, root -> {
+      getDecodingTimeoutMs(root, promise);
+    });
+  }
+
+  @ReactMethod
+  public void checkScanLayout(double viewTag, String layout, Promise promise) {
+    withView(viewTag, promise, root -> {
+      checkScanLayout(root, promise, layout);
+    });
+  }
+
+  @ReactMethod
+  public void resetScanLayout(double viewTag) {
+    withView(viewTag, null, root -> {
+      resetScanLayout(root);
+    });
+  }
+
+  @ReactMethod
+  public void acceptScanLayout(double viewTag) {
+    withView(viewTag, null, root -> {
+      acceptScanLayout(root);
+    });
+  }
+
+  @ReactMethod
+  public void configureScanLayoutButtons(double viewTag, String optionsJson) {
+    withView(viewTag, null, root -> {
+      configureScanLayoutButtons(root, optionsJson);
+    });
+  }
+
+  @ReactMethod
+  public void setRoiExposureMetering(double viewTag, double sizePercent) {
+    withView(viewTag, null, root -> {
+      setRoiExposureMetering(root, (int) sizePercent);
+    });
+  }
+
+  @ReactMethod
+  public void setOcrTextLanguages(double viewTag, ReadableArray languages) {
+    withView(viewTag, null, root -> {
+      setOcrTextLanguages(root, languages);
+    });
+  }
+
+  @ReactMethod
+  public void getOcrTextLanguages(double viewTag, Promise promise) {
+    withView(viewTag, promise, root -> {
+      getOcrTextLanguages(root, promise);
+    });
+  }
+
+  @ReactMethod
+  public void getAvailableTextLanguages(double viewTag, Promise promise) {
+    withView(viewTag, promise, root -> {
+      getAvailableTextLanguages(promise);
+    });
+  }
+
+  @ReactMethod
+  public void addMLModelFile(double viewTag, double type, String path, String name, Promise promise) {
+    withView(viewTag, promise, root -> {
+      addMLModelFile(promise, (int) type, path, name);
+    });
+  }
+
+  @ReactMethod
+  public void addMLModelData(double viewTag, double type, String base64, String name, Promise promise) {
+    withView(viewTag, promise, root -> {
+      addMLModelData(promise, (int) type, base64, name);
+    });
+  }
+
+  @ReactMethod
+  public void addMLModelFolder(double viewTag, double type, String path, Promise promise) {
+    withView(viewTag, promise, root -> {
+      addMLModelFolder(promise, (int) type, path);
+    });
+  }
+
+  @ReactMethod
+  public void setMLModel(double viewTag, double type, double index, Promise promise) {
+    withView(viewTag, promise, root -> {
+      setMLModel(promise, (int) type, (int) index);
+    });
+  }
+
+  @ReactMethod
+  public void setMLModelByName(double viewTag, double type, String name, Promise promise) {
+    withView(viewTag, promise, root -> {
+      setMLModelByName(promise, (int) type, name);
+    });
+  }
+
+  @ReactMethod
+  public void getMLModelCount(double viewTag, double type, Promise promise) {
+    withView(viewTag, promise, root -> {
+      getMLModelCount(promise, (int) type);
+    });
+  }
+
+  @ReactMethod
+  public void getMLModelInfo(double viewTag, double type, double index, Promise promise) {
+    withView(viewTag, promise, root -> {
+      getMLModelInfo(promise, (int) type, (int) index);
+    });
+  }
+
+  @ReactMethod
+  public void getMLModel(double viewTag, double type, Promise promise) {
+    withView(viewTag, promise, root -> {
+      getMLModel(promise, (int) type);
+    });
+  }
+
+  @ReactMethod
+  public void setBarcodeTypeDecodingMethod(double viewTag, double barcodeType, double method) {
+    withView(viewTag, null, root -> {
+      setBarcodeTypeDecodingMethod(root, (int) barcodeType, (int) method);
+    });
+  }
+
+  @ReactMethod
+  public void getBarcodeTypeDecodingMethod(double viewTag, double barcodeType, Promise promise) {
+    withView(viewTag, promise, root -> {
+      getBarcodeTypeDecodingMethod(root, promise, (int) barcodeType);
+    });
+  }
+
+  @ReactMethod
+  public void setCustomOptionString(double viewTag, String option, String value, Promise promise) {
+    withView(viewTag, promise, root -> {
+      setCustomOptionString(root, promise, option, value);
+    });
+  }
+
+  @ReactMethod
+  public void getCustomOptionString(double viewTag, String option, Promise promise) {
+    withView(viewTag, promise, root -> {
+      getCustomOptionString(root, promise, option);
+    });
+  }
+
+  @ReactMethod
+  public void setGlobalOption(double viewTag, double option, double value, Promise promise) {
+    withView(viewTag, promise, root -> {
+      setGlobalOption(promise, (int) option, (int) value);
+    });
+  }
+
+  @ReactMethod
+  public void getGlobalOption(double viewTag, double option, Promise promise) {
+    withView(viewTag, promise, root -> {
+      getGlobalOption(promise, (int) option);
+    });
+  }
+
+  @ReactMethod
+  public void addMLModelAsset(double viewTag, double type, String path, String name, Promise promise) {
+    withView(viewTag, promise, root -> {
+      addMLModelAsset(promise, (int) type, path, name);
+    });
+  }
+
+  @ReactMethod
+  public void addMLModelAssets(double viewTag, double type, String path, Promise promise) {
+    withView(viewTag, promise, root -> {
+      addMLModelAssets(promise, (int) type, path);
+    });
+  }
+
   private void getMaxZoomFactor(BarkoderReactBarkoderView bkdView, Promise promise) {
 
     bkdView.getMaxZoomFactor(
@@ -1691,7 +2368,9 @@ public class BarkoderReactNativeModule extends NativeBarkoderReactNativeModuleSp
         barcodeTypeOrdinal == Barkoder.BarcodeType.Code39.ordinal() ||
         barcodeTypeOrdinal == Barkoder.BarcodeType.Codabar.ordinal() ||
         barcodeTypeOrdinal == Barkoder.BarcodeType.Code11.ordinal() ||
-        barcodeTypeOrdinal == Barkoder.BarcodeType.Msi.ordinal()) {
+        barcodeTypeOrdinal == Barkoder.BarcodeType.Msi.ordinal() ||
+        barcodeTypeOrdinal == Barkoder.DecoderType.Pharmacode.getValue() ||
+        barcodeTypeOrdinal == Barkoder.DecoderType.PharmacodeTwoTrack.getValue()) {
 
       final Barkoder.SpecificConfig specificConfig = Util.getSpecificConfigRefFromBarcodeTypeOrdinal(barcodeTypeOrdinal,
           bkdView.config.getDecoderConfig());
@@ -1717,7 +2396,9 @@ public class BarkoderReactNativeModule extends NativeBarkoderReactNativeModuleSp
         barcodeTypeOrdinal == Barkoder.BarcodeType.Code39.ordinal() ||
         barcodeTypeOrdinal == Barkoder.BarcodeType.Codabar.ordinal() ||
         barcodeTypeOrdinal == Barkoder.BarcodeType.Code11.ordinal() ||
-        barcodeTypeOrdinal == Barkoder.BarcodeType.Msi.ordinal()) {
+        barcodeTypeOrdinal == Barkoder.BarcodeType.Msi.ordinal() ||
+        barcodeTypeOrdinal == Barkoder.DecoderType.Pharmacode.getValue() ||
+        barcodeTypeOrdinal == Barkoder.DecoderType.PharmacodeTwoTrack.getValue()) {
 
       final Barkoder.SpecificConfig specificConfig = Util.getSpecificConfigRefFromBarcodeTypeOrdinal(barcodeTypeOrdinal,
           bkdView.config.getDecoderConfig());
@@ -1902,17 +2583,9 @@ public class BarkoderReactNativeModule extends NativeBarkoderReactNativeModuleSp
     bkdView.config.setResultConfirmationMinDurationMs(resultConfirmationMinDurationMs);
   }
 
-  private void setResultConfirmationResetOnNewBarcodeMs(BarkoderReactBarkoderView bkdView, int value) {
-    bkdView.config.setResultConfirmationResetOnNewBarcodeMs(value);
-  }
-
   private void getResultConfirmationMinDurationMs(BarkoderReactBarkoderView bkdView, Promise promise) {
     int resultConfirmationMinDurationMs = bkdView.config.getResultConfirmationMinDurationMs();
     resolve(promise, resultConfirmationMinDurationMs);
-  }
-
-  private void getResultConfirmationResetOnNewBarcodeMs(BarkoderReactBarkoderView bkdView, Promise promise) {
-    resolve(promise, bkdView.config.getResultConfirmationResetOnNewBarcodeMs());
   }
 
   private void setEnableVINRestrictions(BarkoderReactBarkoderView bkdView, boolean enabled) {
@@ -2501,6 +3174,486 @@ public class BarkoderReactNativeModule extends NativeBarkoderReactNativeModuleSp
 
   
 
+  private void setLocationCornerRadius(BarkoderReactBarkoderView bkdView, double value) {
+    bkdView.config.locationCornerRadius = (float) value;
+  }
+
+  private void getLocationCornerRadius(BarkoderReactBarkoderView bkdView, Promise promise) {
+    resolve(promise, bkdView.config.locationCornerRadius);
+  }
+
+  private void setShowFrameCandidates(BarkoderReactBarkoderView bkdView, boolean value) {
+    bkdView.config.showFrameCandidates(value);
+  }
+
+  private void getShowFrameCandidates(BarkoderReactBarkoderView bkdView, Promise promise) {
+    resolve(promise, bkdView.config.isShowFrameCandidatesEnabled());
+  }
+
+  private void setAutoBoostEnabled(BarkoderReactBarkoderView bkdView, boolean value) {
+    BarkoderConfig.SetAutoBoostEnabled(value);
+  }
+
+  private void isAutoBoostEnabled(BarkoderReactBarkoderView bkdView, Promise promise) {
+    resolve(promise, BarkoderConfig.IsAutoBoostEnabled());
+  }
+
+  private void setResultConfirmationResetOnNewBarcodeMs(BarkoderReactBarkoderView bkdView, int value) {
+    bkdView.config.setResultConfirmationResetOnNewBarcodeMs(value);
+  }
+
+  private void getResultConfirmationResetOnNewBarcodeMs(BarkoderReactBarkoderView bkdView, Promise promise) {
+    resolve(promise, bkdView.config.getResultConfirmationResetOnNewBarcodeMs());
+  }
+
+  private void setScanLayout(BarkoderReactBarkoderView bkdView, String value) {
+    bkdView.config.getDecoderConfig().scanLayout = value;
+  }
+
+  private void getScanLayout(BarkoderReactBarkoderView bkdView, Promise promise) {
+    String value = bkdView.config.getDecoderConfig().scanLayout;
+    resolve(promise, value != null ? value : "");
+  }
+
+  private void setARUseGyroscope(BarkoderReactBarkoderView bkdView, boolean value) {
+    bkdView.config.getArConfig().setUseGyroscope(value);
+  }
+
+  private void getARUseGyroscope(BarkoderReactBarkoderView bkdView, Promise promise) {
+    resolve(promise, bkdView.config.getArConfig().isUseGyroscope());
+  }
+
+  private void setARHideOutsideScanArea(BarkoderReactBarkoderView bkdView, boolean value) {
+    bkdView.config.getArConfig().setHideOutsideScanArea(value);
+  }
+
+  private void getARHideOutsideScanArea(BarkoderReactBarkoderView bkdView, Promise promise) {
+    resolve(promise, bkdView.config.getArConfig().isHideOutsideScanArea());
+  }
+
+  private void setARCornerRadius(BarkoderReactBarkoderView bkdView, double value) {
+    bkdView.config.getArConfig().cornerRadius = (float) value;
+  }
+
+  private void getARCornerRadius(BarkoderReactBarkoderView bkdView, Promise promise) {
+    resolve(promise, bkdView.config.getArConfig().cornerRadius);
+  }
+
+  private void setARScanLayoutAutoAccept(BarkoderReactBarkoderView bkdView, boolean value) {
+    bkdView.config.getArConfig().setScanLayoutAutoAccept(value);
+  }
+
+  private void getARScanLayoutAutoAccept(BarkoderReactBarkoderView bkdView, Promise promise) {
+    resolve(promise, bkdView.config.getArConfig().isScanLayoutAutoAccept());
+  }
+
+  private void setARScanLayoutTextInside(BarkoderReactBarkoderView bkdView, boolean value) {
+    bkdView.config.getArConfig().setScanLayoutTextInside(value);
+  }
+
+  private void getARScanLayoutTextInside(BarkoderReactBarkoderView bkdView, Promise promise) {
+    resolve(promise, bkdView.config.getArConfig().isScanLayoutTextInside());
+  }
+
+  private void setARLocationTransitionAcceleration(BarkoderReactBarkoderView bkdView, double value) {
+    bkdView.config.getArConfig().setLocationTransitionAcceleration((float) value);
+  }
+
+  private void getARLocationTransitionAcceleration(BarkoderReactBarkoderView bkdView, Promise promise) {
+    resolve(promise, bkdView.config.getArConfig().getLocationTransitionAcceleration());
+  }
+
+  private void setARLocationTransitionDeceleration(BarkoderReactBarkoderView bkdView, double value) {
+    bkdView.config.getArConfig().setLocationTransitionDeceleration((float) value);
+  }
+
+  private void getARLocationTransitionDeceleration(BarkoderReactBarkoderView bkdView, Promise promise) {
+    resolve(promise, bkdView.config.getArConfig().getLocationTransitionDeceleration());
+  }
+
+  private void setARAppearDurationMs(BarkoderReactBarkoderView bkdView, int value) {
+    bkdView.config.getArConfig().appearDurationMs = value;
+  }
+
+  private void getARAppearDurationMs(BarkoderReactBarkoderView bkdView, Promise promise) {
+    resolve(promise, bkdView.config.getArConfig().appearDurationMs);
+  }
+
+  private void setARAppearStartPercent(BarkoderReactBarkoderView bkdView, int value) {
+    bkdView.config.getArConfig().appearStartPercent = value;
+  }
+
+  private void getARAppearStartPercent(BarkoderReactBarkoderView bkdView, Promise promise) {
+    resolve(promise, bkdView.config.getArConfig().appearStartPercent);
+  }
+
+  private void setARAppearCurve(BarkoderReactBarkoderView bkdView, int value) {
+    bkdView.config.getArConfig().appearCurve = value;
+  }
+
+  private void getARAppearCurve(BarkoderReactBarkoderView bkdView, Promise promise) {
+    resolve(promise, bkdView.config.getArConfig().appearCurve);
+  }
+
+  private void setARRevealMaxSpeedPercent(BarkoderReactBarkoderView bkdView, double value) {
+    bkdView.config.getArConfig().revealMaxSpeedPercent = (float) value;
+  }
+
+  private void getARRevealMaxSpeedPercent(BarkoderReactBarkoderView bkdView, Promise promise) {
+    resolve(promise, bkdView.config.getArConfig().revealMaxSpeedPercent);
+  }
+
+  private void setARGlideMaxJump(BarkoderReactBarkoderView bkdView, double value) {
+    bkdView.config.getArConfig().glideMaxJump = (float) value;
+  }
+
+  private void getARGlideMaxJump(BarkoderReactBarkoderView bkdView, Promise promise) {
+    resolve(promise, bkdView.config.getArConfig().glideMaxJump);
+  }
+
+  private void setARSkipTrackedRegions(BarkoderReactBarkoderView bkdView, boolean value) {
+    bkdView.config.getArConfig().skipTrackedRegions = value;
+  }
+
+  private void getARSkipTrackedRegions(BarkoderReactBarkoderView bkdView, Promise promise) {
+    resolve(promise, bkdView.config.getArConfig().skipTrackedRegions);
+  }
+
+  private void setARSkipRefreshMs(BarkoderReactBarkoderView bkdView, int value) {
+    bkdView.config.getArConfig().skipRefreshMs = value;
+  }
+
+  private void getARSkipRefreshMs(BarkoderReactBarkoderView bkdView, Promise promise) {
+    resolve(promise, bkdView.config.getArConfig().skipRefreshMs);
+  }
+
+  private void setARSkipMaxResults(BarkoderReactBarkoderView bkdView, int value) {
+    bkdView.config.getArConfig().skipMaxResults = value;
+  }
+
+  private void getARSkipMaxResults(BarkoderReactBarkoderView bkdView, Promise promise) {
+    resolve(promise, bkdView.config.getArConfig().skipMaxResults);
+  }
+
+  private void setARSkipMaxSpeedPercent(BarkoderReactBarkoderView bkdView, double value) {
+    bkdView.config.getArConfig().skipMaxSpeedPercent = (float) value;
+  }
+
+  private void getARSkipMaxSpeedPercent(BarkoderReactBarkoderView bkdView, Promise promise) {
+    resolve(promise, bkdView.config.getArConfig().skipMaxSpeedPercent);
+  }
+
+  private void setARSkipLookWhileMoving(BarkoderReactBarkoderView bkdView, boolean value) {
+    bkdView.config.getArConfig().skipLookWhileMoving = value;
+  }
+
+  private void getARSkipLookWhileMoving(BarkoderReactBarkoderView bkdView, Promise promise) {
+    resolve(promise, bkdView.config.getArConfig().skipLookWhileMoving);
+  }
+
+  private void setARShowSkippedShade(BarkoderReactBarkoderView bkdView, boolean value) {
+    bkdView.config.getArConfig().showSkippedShade = value;
+  }
+
+  private void getARShowSkippedShade(BarkoderReactBarkoderView bkdView, Promise promise) {
+    resolve(promise, bkdView.config.getArConfig().showSkippedShade);
+  }
+
+  private void setARPredictionMaxMs(BarkoderReactBarkoderView bkdView, int value) {
+    bkdView.config.getArConfig().predictionMaxMs = value;
+  }
+
+  private void setARDecodingTimeoutMs(BarkoderReactBarkoderView bkdView, int value) {
+    bkdView.config.getArConfig().decodingTimeoutMs = value;
+  }
+
+  private void getARPredictionMaxMs(BarkoderReactBarkoderView bkdView, Promise promise) {
+    resolve(promise, bkdView.config.getArConfig().predictionMaxMs);
+  }
+
+  private void getARDecodingTimeoutMs(BarkoderReactBarkoderView bkdView, Promise promise) {
+    resolve(promise, bkdView.config.getArConfig().decodingTimeoutMs);
+  }
+
+  private void setQrEffort(BarkoderReactBarkoderView bkdView, int value) {
+    bkdView.config.getDecoderConfig().QR.effort = value;
+  }
+
+  private void getQrEffort(BarkoderReactBarkoderView bkdView, Promise promise) {
+    resolve(promise, bkdView.config.getDecoderConfig().QR.effort);
+  }
+
+  private void setQrSmartGrid(BarkoderReactBarkoderView bkdView, int value) {
+    bkdView.config.getDecoderConfig().QR.smartGrid = value;
+  }
+
+  private void getQrSmartGrid(BarkoderReactBarkoderView bkdView, Promise promise) {
+    resolve(promise, bkdView.config.getDecoderConfig().QR.smartGrid);
+  }
+
+  private void setQrDeblur(BarkoderReactBarkoderView bkdView, int value) {
+    bkdView.config.getDecoderConfig().QR.deblur = value;
+  }
+
+  private void getQrDeblur(BarkoderReactBarkoderView bkdView, Promise promise) {
+    resolve(promise, bkdView.config.getDecoderConfig().QR.deblur);
+  }
+
+  private void setDatamatrixEffort(BarkoderReactBarkoderView bkdView, int value) {
+    bkdView.config.getDecoderConfig().Datamatrix.effort = value;
+  }
+
+  private void getDatamatrixEffort(BarkoderReactBarkoderView bkdView, Promise promise) {
+    resolve(promise, bkdView.config.getDecoderConfig().Datamatrix.effort);
+  }
+
+  private void setDatamatrixSmartGrid(BarkoderReactBarkoderView bkdView, int value) {
+    bkdView.config.getDecoderConfig().Datamatrix.smartGrid = value;
+  }
+
+  private void getDatamatrixSmartGrid(BarkoderReactBarkoderView bkdView, Promise promise) {
+    resolve(promise, bkdView.config.getDecoderConfig().Datamatrix.smartGrid);
+  }
+
+  private void setDatamatrixDeblur(BarkoderReactBarkoderView bkdView, int value) {
+    bkdView.config.getDecoderConfig().Datamatrix.deblur = value;
+  }
+
+  private void getDatamatrixDeblur(BarkoderReactBarkoderView bkdView, Promise promise) {
+    resolve(promise, bkdView.config.getDecoderConfig().Datamatrix.deblur);
+  }
+
+  private void setPdf417Effort(BarkoderReactBarkoderView bkdView, int value) {
+    bkdView.config.getDecoderConfig().PDF417.effort = value;
+  }
+
+  private void getPdf417Effort(BarkoderReactBarkoderView bkdView, Promise promise) {
+    resolve(promise, bkdView.config.getDecoderConfig().PDF417.effort);
+  }
+
+  private void setPdf417Deblur(BarkoderReactBarkoderView bkdView, int value) {
+    bkdView.config.getDecoderConfig().PDF417.deblur = value;
+  }
+
+  private void getPdf417Deblur(BarkoderReactBarkoderView bkdView, Promise promise) {
+    resolve(promise, bkdView.config.getDecoderConfig().PDF417.deblur);
+  }
+
+  private void setAztecSmartGrid(BarkoderReactBarkoderView bkdView, int value) {
+    bkdView.config.getDecoderConfig().Aztec.smartGrid = value;
+  }
+
+  private void getAztecSmartGrid(BarkoderReactBarkoderView bkdView, Promise promise) {
+    resolve(promise, bkdView.config.getDecoderConfig().Aztec.smartGrid);
+  }
+
+  private void setAztecDeblur(BarkoderReactBarkoderView bkdView, int value) {
+    bkdView.config.getDecoderConfig().Aztec.deblur = value;
+  }
+
+  private void getAztecDeblur(BarkoderReactBarkoderView bkdView, Promise promise) {
+    resolve(promise, bkdView.config.getDecoderConfig().Aztec.deblur);
+  }
+
+  private void setCode128Deblur(BarkoderReactBarkoderView bkdView, int value) {
+    bkdView.config.getDecoderConfig().code128Deblur = value;
+  }
+
+  private void setDecodingTimeoutMs(BarkoderReactBarkoderView bkdView, int value) {
+    bkdView.config.getDecoderConfig().decodingTimeoutMs = value;
+  }
+
+  private void getCode128Deblur(BarkoderReactBarkoderView bkdView, Promise promise) {
+    resolve(promise, bkdView.config.getDecoderConfig().code128Deblur);
+  }
+
+  private void getDecodingTimeoutMs(BarkoderReactBarkoderView bkdView, Promise promise) {
+    resolve(promise, bkdView.config.getDecoderConfig().decodingTimeoutMs);
+  }
+
+  private void checkScanLayout(BarkoderReactBarkoderView bkdView, Promise promise, String layout) {
+    String error = Barkoder.CheckScanLayout(layout);
+    resolve(promise, error != null ? error : "");
+  }
+
+  private void resetScanLayout(BarkoderReactBarkoderView bkdView) {
+    bkdView.resetScanLayout();
+  }
+
+  private void acceptScanLayout(BarkoderReactBarkoderView bkdView) {
+    bkdView.acceptScanLayout();
+  }
+
+  private void configureScanLayoutButtons(BarkoderReactBarkoderView bkdView, String optionsJson) {
+    JSONObject options;
+    RectF frame = null;
+    float cornerRadiusPixels = -1f;
+
+    // The frame and corner radius come in points; the SDK lays the buttons out in pixels
+    final float density = bkdView.getResources().getDisplayMetrics().density;
+
+    try {
+      options = optionsJson != null ? new JSONObject(optionsJson) : new JSONObject();
+
+      JSONObject frameObject = options.optJSONObject("frame");
+      if (frameObject != null) {
+        float x = (float) frameObject.getDouble("x");
+        float y = (float) frameObject.getDouble("y");
+        float width = (float) frameObject.getDouble("width");
+        float height = (float) frameObject.getDouble("height");
+        frame = new RectF(x * density, y * density, (x + width) * density, (y + height) * density);
+      }
+
+      if (options.has("cornerRadius") && !options.isNull("cornerRadius")) {
+        cornerRadiusPixels = (float) options.getDouble("cornerRadius") * density;
+      }
+    } catch (JSONException ex) {
+      throw new IllegalArgumentException("Missing or invalid argument: options", ex);
+    }
+
+    // A null title or icon, and a 0 color, keep the SDK's default
+    final String[] titles = { stringOrNull(options, "resetTitle"), stringOrNull(options, "acceptTitle") };
+    final Drawable[] icons = {
+      drawableOrNull(bkdView, stringOrNull(options, "resetIcon")),
+      drawableOrNull(bkdView, stringOrNull(options, "acceptIcon"))
+    };
+    final int titleColor = colorOrDefault(stringOrNull(options, "titleColor"));
+    final int[] colors = {
+      colorOrDefault(stringOrNull(options, "resetColor")),
+      colorOrDefault(stringOrNull(options, "acceptColorWaiting")),
+      colorOrDefault(stringOrNull(options, "acceptColorRequired")),
+      colorOrDefault(stringOrNull(options, "acceptColorComplete"))
+    };
+
+    bkdView.configureScanLayoutButtons(options.optBoolean("visible", true), frame, titles, icons, titleColor, colors,
+        cornerRadiusPixels, state -> {
+          // The state goes to the view, so the JS of that view gets it
+          WritableMap eventData = Arguments.createMap();
+          eventData.putString("data", Util.scanLayoutStateToJsonString(state));
+          BarkoderViewEvent.dispatch(bkdView, BarkoderViewEvent.SCAN_LAYOUT_STATE_CHANGED, eventData);
+        });
+  }
+
+  private void setRoiExposureMetering(BarkoderReactBarkoderView bkdView, int sizePercent) {
+    bkdView.setROIExposureMetering(sizePercent);
+  }
+
+  private void setOcrTextLanguages(BarkoderReactBarkoderView bkdView, ReadableArray values) {
+    String[] languages = new String[values.size()];
+    for (int i = 0; i < values.size(); i++) {
+      languages[i] = values.getString(i);
+    }
+
+    bkdView.config.getDecoderConfig().OCRText.languages = languages;
+  }
+
+  private void getOcrTextLanguages(BarkoderReactBarkoderView bkdView, Promise promise) {
+    resolve(promise, stringArray(bkdView.config.getDecoderConfig().OCRText.languages));
+  }
+
+  private void getAvailableTextLanguages(Promise promise) {
+    resolve(promise, stringArray(Barkoder.GetAvailableTextLanguages()));
+  }
+
+  private void addMLModelFile(Promise promise, int type, String path, String name) {
+    StringBuilder error = new StringBuilder();
+    int result = Barkoder.AddMLModelFile(mlModelTypeOf(type), path, nameOrNull(name), error);
+    resolve(promise, mlModelResult(result, error));
+  }
+
+  private void addMLModelData(Promise promise, int type, String base64, String name) {
+    byte[] data;
+    try {
+      data = Base64.decode(base64, Base64.DEFAULT);
+    } catch (IllegalArgumentException ex) {
+      reject(promise, BarkoderReactNativeErrors.CALL_FAILED, "Missing or invalid argument: base64");
+      return;
+    }
+
+    StringBuilder error = new StringBuilder();
+    int result = Barkoder.AddMLModelData(mlModelTypeOf(type), data, nameOrNull(name), error);
+    resolve(promise, mlModelResult(result, error));
+  }
+
+  private void addMLModelFolder(Promise promise, int type, String path) {
+    StringBuilder error = new StringBuilder();
+    int result = Barkoder.AddMLModelFolder(mlModelTypeOf(type), path, error);
+    resolve(promise, mlModelResult(result, error));
+  }
+
+  private void setMLModel(Promise promise, int type, int index) {
+    StringBuilder error = new StringBuilder();
+    int result = Barkoder.SetMLModel(mlModelTypeOf(type), index, error);
+    resolve(promise, mlModelResult(result, error));
+  }
+
+  private void setMLModelByName(Promise promise, int type, String name) {
+    StringBuilder error = new StringBuilder();
+    int result = Barkoder.SetMLModelByName(mlModelTypeOf(type), name, error);
+    resolve(promise, mlModelResult(result, error));
+  }
+
+  private void getMLModelCount(Promise promise, int type) {
+    resolve(promise, Barkoder.GetMLModelCount(mlModelTypeOf(type)));
+  }
+
+  private void getMLModelInfo(Promise promise, int type, int index) {
+    // The SDK gives the model's information as JSON, which the JS parses; null for a wrong index
+    String info = Barkoder.GetMLModelInfo(mlModelTypeOf(type), index);
+    promise.resolve(info != null && !info.isEmpty() ? info : null);
+  }
+
+  private void getMLModel(Promise promise, int type) {
+    resolve(promise, Barkoder.GetMLModel(mlModelTypeOf(type)));
+  }
+
+  @SuppressWarnings("ConstantConditions")
+  private void setBarcodeTypeDecodingMethod(BarkoderReactBarkoderView bkdView, int barcodeTypeOrdinal, int method) {
+    final Barkoder.SpecificConfig specificConfig = Util.getSpecificConfigRefFromBarcodeTypeOrdinal(barcodeTypeOrdinal,
+        bkdView.config.getDecoderConfig());
+
+    // Intentional noinspection for NPE
+    specificConfig.decodingMethod = decodingMethodOf(method);
+  }
+
+  @SuppressWarnings("ConstantConditions")
+  private void getBarcodeTypeDecodingMethod(BarkoderReactBarkoderView bkdView, Promise promise, int barcodeTypeOrdinal) {
+    final Barkoder.SpecificConfig specificConfig = Util.getSpecificConfigRefFromBarcodeTypeOrdinal(barcodeTypeOrdinal,
+        bkdView.config.getDecoderConfig());
+
+    // Intentional noinspection for NPE
+    resolve(promise, decodingMethodValue(specificConfig.decodingMethod));
+  }
+
+  private void setCustomOptionString(BarkoderReactBarkoderView bkdView, Promise promise, String option, String value) {
+    resolve(promise, Barkoder.SetCustomOptionString(bkdView.config.getDecoderConfig(), option, value));
+  }
+
+  private void getCustomOptionString(BarkoderReactBarkoderView bkdView, Promise promise, String option) {
+    String value = Barkoder.GetCustomOptionString(bkdView.config.getDecoderConfig(), option);
+    resolve(promise, value != null ? value : "");
+  }
+
+  private void setGlobalOption(Promise promise, int option, int value) {
+    resolve(promise, Barkoder.SetGlobalOption(globalOptionOf(option), value));
+  }
+
+  private void getGlobalOption(Promise promise, int option) {
+    resolve(promise, Barkoder.GetGlobalOption(globalOptionOf(option)));
+  }
+
+  private void addMLModelAsset(Promise promise, int type, String path, String name) {
+    StringBuilder error = new StringBuilder();
+    int result = Barkoder.AddMLModelAsset(getReactApplicationContext(), mlModelTypeOf(type), path, nameOrNull(name), error);
+    resolve(promise, mlModelResult(result, error));
+  }
+
+  private void addMLModelAssets(Promise promise, int type, String path) {
+    StringBuilder error = new StringBuilder();
+    int result = Barkoder.AddMLModelAssets(getReactApplicationContext(), mlModelTypeOf(type), path, error);
+    resolve(promise, mlModelResult(result, error));
+  }
+
   // endregion Methods
 
   // region Helper f-ons
@@ -2548,7 +3701,7 @@ public class BarkoderReactNativeModule extends NativeBarkoderReactNativeModuleSp
     if (value instanceof Float) {
       promise.resolve(((Float) value).doubleValue());
     } else if (value instanceof Double || value instanceof Integer || value instanceof Boolean
-        || value instanceof ReadableArray) {
+        || value instanceof ReadableArray || value instanceof ReadableMap) {
       promise.resolve(value);
     } else {
       promise.resolve(String.valueOf(value));
@@ -2557,6 +3710,75 @@ public class BarkoderReactNativeModule extends NativeBarkoderReactNativeModuleSp
 
   private static void reject(Promise promise, BarkoderReactNativeErrors error, String exceptionMessage) {
     promise.reject(error.getErrorCode(), error.getErrorMessage() + (exceptionMessage != null ? exceptionMessage : ""));
+  }
+
+  // How a 1D barcode type is read, by its number (Barkoder.BarkoderDecodingMethod); an unknown number rejects the call
+  private static Barkoder.DecodingMethod decodingMethodOf(int value) {
+    Barkoder.DecodingMethod[] methods = Barkoder.DecodingMethod.values();
+    if (value < 0 || value >= methods.length) {
+      throw new IllegalArgumentException("Missing or invalid argument: method");
+    }
+    return methods[value];
+  }
+
+  private static int decodingMethodValue(Barkoder.DecodingMethod method) {
+    return method != null ? method.ordinal() : 0;
+  }
+
+  // A global option of the lib by its number (Barkoder.BarkoderGlobalOption); an unknown number rejects the call
+  private static int globalOptionOf(int value) {
+    if (value < Barkoder.Config.GlobalOption_SetMaximumThreads || value > Barkoder.Config.GlobalOption_SetMaximumTotalThreads) {
+      throw new IllegalArgumentException("Missing or invalid argument: option");
+    }
+    return value;
+  }
+
+  // The ML model type by its number (Barkoder.BarkoderMLModelType); an unknown number rejects the call
+  private static Barkoder.BKModelType mlModelTypeOf(int value) {
+    for (Barkoder.BKModelType type : Barkoder.BKModelType.values()) {
+      if (type.getValue() == value) {
+        return type;
+      }
+    }
+    throw new IllegalArgumentException("Missing or invalid argument: type");
+  }
+
+  // The result of an ML model call: the SDK's number and its error text
+  private static WritableMap mlModelResult(int result, StringBuilder error) {
+    WritableMap resultMap = Arguments.createMap();
+    resultMap.putInt("result", result);
+    resultMap.putString("error", error.toString());
+    return resultMap;
+  }
+
+  // An empty model name means none
+  private static String nameOrNull(String name) {
+    return name != null && !name.isEmpty() ? name : null;
+  }
+
+  private static WritableArray stringArray(String[] values) {
+    WritableArray array = Arguments.createArray();
+    if (values != null) {
+      for (String value : values) {
+        array.pushString(value);
+      }
+    }
+    return array;
+  }
+
+  // A hex color, or 0 (the SDK's default) when it's missing or not a color
+  private static int colorOrDefault(String hexColor) {
+    Integer color = Util.hexColorToIntColorOrNull(hexColor);
+    return color != null ? color : 0;
+  }
+
+  private static String stringOrNull(JSONObject object, String key) {
+    return object.has(key) && !object.isNull(key) ? object.optString(key) : null;
+  }
+
+  private static Drawable drawableOrNull(View view, String base64) {
+    Bitmap bitmap = Util.decodeBase64BitmapOrNull(base64);
+    return bitmap != null ? new BitmapDrawable(view.getResources(), bitmap) : null;
   }
 
   // endregion Helper f-ons

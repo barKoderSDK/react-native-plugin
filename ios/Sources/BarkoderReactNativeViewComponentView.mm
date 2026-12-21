@@ -17,6 +17,7 @@ using namespace facebook::react;
 @property (nonatomic, copy, nullable) RCTDirectEventBlock onBarkoderConfigCreated;
 @property (nonatomic, copy, nullable) RCTDirectEventBlock onBarkoderResult;
 @property (nonatomic, copy, nullable) RCTDirectEventBlock onCloseButtonTapped;
+@property (nonatomic, copy, nullable) RCTDirectEventBlock onScanLayoutStateChanged;
 - (void)tearDown;
 @end
 
@@ -80,6 +81,9 @@ using namespace facebook::react;
   _view.onCloseButtonTapped = ^(NSDictionary *body) {
     [weakSelf sendCloseButtonTapped];
   };
+  _view.onScanLayoutStateChanged = ^(NSDictionary *body) {
+    [weakSelf sendScanLayoutStateChanged:body[@"data"]];
+  };
 
   // Replaces (and removes) the previous content view
   self.contentView = _view;
@@ -131,6 +135,18 @@ using namespace facebook::react;
   if (auto emitter = [self barkoderEventEmitter]) {
     emitter->onCloseButtonTapped({});
   }
+}
+
+- (void)sendScanLayoutStateChanged:(NSString *)data
+{
+  auto emitter = [self barkoderEventEmitter];
+  if (!emitter || data == nil) {
+    return;
+  }
+
+  BarkoderReactNativeViewEventEmitter::OnScanLayoutStateChanged event;
+  event.data = std::string(data.UTF8String);
+  emitter->onScanLayoutStateChanged(event);
 }
 
 @end
